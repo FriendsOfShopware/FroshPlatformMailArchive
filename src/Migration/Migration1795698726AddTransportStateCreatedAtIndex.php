@@ -7,7 +7,7 @@ namespace Frosh\MailArchive\Migration;
 use Doctrine\DBAL\Connection;
 use Shopware\Core\Framework\Migration\MigrationStep;
 
-class Migration1795698726AddTransportStateIndex extends MigrationStep
+class Migration1795698726AddTransportStateCreatedAtIndex extends MigrationStep
 {
     public function getCreationTimestamp(): int
     {
@@ -16,11 +16,11 @@ class Migration1795698726AddTransportStateIndex extends MigrationStep
 
     public function update(Connection $connection): void
     {
-        if ($this->indexExists($connection, 'frosh_mail_archive', 'idx.frosh_mail_archive.transport_state')) {
+        if ($this->indexExists($connection, 'frosh_mail_archive', 'idx.frosh_mail_archive.transport_state_created_at')) {
             return;
         }
 
-        $connection->executeStatement('ALTER TABLE `frosh_mail_archive` ADD INDEX `idx.frosh_mail_archive.transport_state` (`transport_state`)');
+        $connection->executeStatement('ALTER TABLE `frosh_mail_archive` ADD INDEX `idx.frosh_mail_archive.transport_state_created_at` (`transport_state`, `created_at`)');
     }
 
     public function updateDestructive(Connection $connection): void
