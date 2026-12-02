@@ -80,6 +80,16 @@
                 "failed": "{count} fehlgeschlagen"
             }
         },
+        "resend": {
+            "rerenderHint": "Die Mail wird mit den aktuellen Daten und dem aktuellen Template neu gerendert. Hat sich zum Beispiel die Bestellung seitdem geändert, zeigt die Mail den neuen Stand.",
+            "notPossible": "Diese Mail kam nicht aus einem Flow und lässt sich nicht neu rendern. Template korrigieren und den Auslöser erneut anstoßen.",
+            "errors": {
+                "dataGone": "Die Daten der Mail gibt es nicht mehr: Die Bestellung oder der Kunde wurde inzwischen gelöscht.",
+                "renderFailed": "Die Mail konnte erneut nicht gerendert werden: {reason}",
+                "notSent": "Die Flow-Aktion hat keine Mail versendet. Möglicherweise wurde das Mail-Template gelöscht oder es gibt keinen Empfänger.",
+                "unavailable": "Die Mail lässt sich nicht neu rendern: {reason}"
+            }
+        },
         "detail": {
             "toolbar": {
                 "customer": "Kunden öffnen",
@@ -115,7 +125,9 @@
                 "attachments-incomplete-alert": "Möglicherweise werden nicht alle Anhänge angezeigt, während die E-Mail im \"ausstehend\" Status ist."
             },
             "alert": {
-                "transportFailed": "E-Mail-Versand fehlgeschlagen. Bitte überprüfe deine Mailer-Einstellungen und versuche es erneut."
+                "transportFailed": "E-Mail-Versand fehlgeschlagen. Bitte überprüfe deine Mailer-Einstellungen und versuche es erneut.",
+                "errorTitle": "Fehlermeldung",
+                "earlierErrorTitle": "Fehlermeldung eines früheren Versuchs"
             },
             "resend-modal": {
                 "title": "E-Mail erneut versenden",

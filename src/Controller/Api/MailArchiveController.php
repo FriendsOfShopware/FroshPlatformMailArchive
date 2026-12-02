@@ -9,6 +9,7 @@ use Frosh\MailArchive\Content\MailArchive\MailArchiveAttachmentEntity;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveEntity;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveException;
 use Frosh\MailArchive\Services\EmlFileManager;
+use Frosh\MailArchive\Services\FlowMailReplayerInterface;
 use Frosh\MailArchive\Services\MailSender;
 use Frosh\MailArchive\Services\PreviewImageSourceProvider;
 use Frosh\MailArchive\Services\ResendRecipientOverride;
@@ -50,6 +51,7 @@ class MailArchiveController extends AbstractController
         private readonly EmlFileManager $emlFileManager,
         private readonly ResendRecipientOverride $resendRecipientOverride,
         private readonly PreviewImageSourceProvider $previewImageSourceProvider,
+        private readonly FlowMailReplayerInterface $flowMailReplayer,
     ) {
     }
 
@@ -129,9 +131,32 @@ class MailArchiveController extends AbstractController
 
         $mainRequest->attributes->set(PlatformRequest::ATTRIBUTE_SALES_CHANNEL_ID, $mailArchive->getSalesChannelId());
 
-        $email = new Email();
+        $receiver = $request->request->all()['receiver'] ?? null;
+        $receiverAddresses = $receiver !== null ? $this->createReceiverAddresses($receiver) : null;
+
         $emlPath = $mailArchive->getEmlPath();
         $isEml = $emlPath !== '' && $emlPath !== '0' && \is_string($emlPath);
+
+        if (!$isEml) {
+            // A mail that failed before it was sent has no EML and no body. A flow mail is rendered again;
+            // the new mail lands in the same send history because this route carries the mailId (SourceMailResolver).
+            $flowReplay = $mailArchive->getFlowReplay();
+            if (\is_array($flowReplay) && $flowReplay !== []) {
+                $this->flowMailReplayer->replay($flowReplay, $receiverAddresses);
+                $this->markResent($mailId, $context);
+
+                return new JsonResponse([
+                    'success' => true,
+                    'rerendered' => true,
+                ]);
+            }
+
+            if (!$this->hasStoredContent($mailArchive)) {
+                throw MailArchiveException::notResendable();
+            }
+        }
+
+        $email = new Email();
 
         if ($isEml) {
             $this->enrichFromEml($emlPath, $email);
@@ -141,20 +166,13 @@ class MailArchiveController extends AbstractController
 
         $this->addLinkedRecordHeaders($mailArchive, $email);
 
-        $receiver = $request->request->all()['receiver'] ?? null;
-
-        if ($receiver !== null) {
-            $this->resendRecipientOverride->replace($email, $this->createReceiverAddresses($receiver));
+        if ($receiverAddresses !== null) {
+            $this->resendRecipientOverride->replace($email, $receiverAddresses);
         }
 
         $this->mailSender->send($email);
 
-        $context->scope(Context::SYSTEM_SCOPE, function (Context $systemContext) use ($mailId): void {
-            $this->froshMailArchiveRepository->update([[
-                'id' => $mailId,
-                'transportState' => MailSender::TRANSPORT_STATE_RESENT,
-            ]], $systemContext);
-        });
+        $this->markResent($mailId, $context);
 
         return new JsonResponse([
             'success' => true,
@@ -273,6 +291,24 @@ class MailArchiveController extends AbstractController
             'contentType' => $attachment->getContentType(),
             'fileName' => $fileName,
         ]);
+    }
+
+    private function markResent(string $mailId, Context $context): void
+    {
+        $context->scope(Context::SYSTEM_SCOPE, function (Context $systemContext) use ($mailId): void {
+            $this->froshMailArchiveRepository->update([[
+                'id' => $mailId,
+                'transportState' => MailSender::TRANSPORT_STATE_RESENT,
+            ]], $systemContext);
+        });
+    }
+
+    /**
+     * Mails archived before the EML file existed are resent from the stored body.
+     */
+    private function hasStoredContent(MailArchiveEntity $mailArchive): bool
+    {
+        return trim((string) $mailArchive->getHtmlText()) !== '' || trim((string) $mailArchive->getPlainText()) !== '';
     }
 
     /**

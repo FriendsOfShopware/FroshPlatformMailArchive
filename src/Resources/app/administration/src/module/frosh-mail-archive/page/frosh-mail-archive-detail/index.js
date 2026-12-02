@@ -6,6 +6,13 @@ import { createPreviewDataUrl } from './preview-document.mjs';
 import { formatAddresses } from '../../util/format-addresses.mjs';
 import { formatSize } from '../../util/format-size.mjs';
 import { formatTrigger } from '../../util/format-trigger.mjs';
+import {
+    RESEND_MODE,
+    escapeHtml,
+    resendErrorMessage,
+    resendHintKey,
+    resendMode,
+} from '../../util/resend.mjs';
 
 Component.register('frosh-mail-archive-detail', {
     template,
@@ -48,6 +55,18 @@ Component.register('frosh-mail-archive-detail', {
     computed: {
         resendKey() {
             return this.archive.id + this.resendCounter;
+        },
+        canResend() {
+            return resendMode(this.archive) !== RESEND_MODE.NONE;
+        },
+        isRerender() {
+            return resendMode(this.archive) === RESEND_MODE.RERENDER;
+        },
+        // Escaped: v-tooltip renders HTML
+        resendHint() {
+            const key = this.archive ? resendHintKey(this.archive) : null;
+
+            return key ? escapeHtml(this.$t(key)) : '';
         },
         repository() {
             return this.repositoryFactory.create('frosh_mail_archive');
@@ -209,6 +228,10 @@ Component.register('frosh-mail-archive-detail', {
             this.downloadIsSuccessful = false;
         },
         openResendModal() {
+            if (!this.canResend) {
+                return;
+            }
+
             this.resendReceiver = Object.entries(this.archive.receiver).map(
                 ([mail, name]) => {
                     return name ? `${name} <${mail}>` : mail;
@@ -236,13 +259,15 @@ Component.register('frosh-mail-archive-detail', {
                         ),
                     });
                 })
-                .catch(() => {
+                .catch((error) => {
                     this.resendIsSuccessful = false;
                     this.createNotificationError({
                         title: this.$t(
                             'frosh-mail-archive.detail.resend-error-notification.title'
                         ),
-                        message: this.$t(
+                        message: resendErrorMessage(
+                            error,
+                            (key, params) => this.$t(key, params),
                             'frosh-mail-archive.detail.resend-error-notification.message'
                         ),
                     });
