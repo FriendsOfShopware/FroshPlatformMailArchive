@@ -90,6 +90,10 @@ class MailArchiveDefinition extends EntityDefinition
             new StringField('trigger_detail', 'triggerDetail', 255),
             new FkField('trigger_user_id', 'triggerUserId', UserDefinition::class),
             new ManyToOneAssociationField('triggerUser', 'trigger_user_id', UserDefinition::class, 'id', false),
+
+            // Raw text: a Twig error quotes the template, including "<". Every output must escape it.
+            (new LongTextField('error_message', 'errorMessage'))->addFlags(new AllowHtml(false)),
+            new JsonField('flow_replay', 'flowReplay'),
         ]);
     }
 }

@@ -16,7 +16,11 @@ const cellComponent = await buildShopwareComponent('frosh-mail-archive-cell');
 
 function createPage(resendMail = vi.fn().mockResolvedValue(undefined)) {
     return {
-        selectedItems: { first: {}, second: {}, third: {} },
+        selectedItems: {
+            first: { emlPath: 'mails/first.eml.gz' },
+            second: { emlPath: 'mails/second.eml.gz' },
+            third: { emlPath: 'mails/third.eml.gz' },
+        } as Record<string, Record<string, unknown>>,
         isLoading: false,
         froshMailArchiveService: { resendMail },
         $refs: { table: { resetSelection: vi.fn() } },
@@ -118,6 +122,25 @@ describe('mail archive delete errors', () => {
         expect(page.createNotificationError).toHaveBeenCalledWith({
             title: 'frosh-mail-archive.title',
             message: 'Missing privilege',
+        });
+    });
+
+    it('escapes the api error detail, because the notification renders html', () => {
+        const page = createPage();
+
+        methods.onDeleteFailed.call(page, {
+            errorResponse: {
+                response: {
+                    data: {
+                        errors: [{ detail: '<img src=x onerror=alert(1)>' }],
+                    },
+                },
+            },
+        });
+
+        expect(page.createNotificationError).toHaveBeenCalledWith({
+            title: 'frosh-mail-archive.title',
+            message: '&lt;img src=x onerror=alert(1)&gt;',
         });
     });
 
@@ -668,5 +691,117 @@ describe('mail archive list cells', () => {
         }
 
         wrapper.unmount();
+    });
+});
+
+describe('failed mails in the list', () => {
+    const page = {
+        $t: (key: string) => key,
+        resendHint(item: Record<string, unknown>) {
+            return methods.resendHint.call(this, item);
+        },
+    };
+
+    it('shows the escaped error message as tooltip of the failed state', () => {
+        expect(
+            methods.failedStateTooltip.call(page, {
+                transportState: 'failed',
+                errorMessage: 'Unexpected "<script>"',
+            })
+        ).toBe(
+            'frosh-mail-archive.list.columns.transportFailed<br>Unexpected &quot;&lt;script&gt;&quot;'
+        );
+    });
+
+    it('disables resending of mails without EML, body and flow replay', () => {
+        const failed = {
+            emlPath: null,
+            htmlText: null,
+            plainText: null,
+            flowReplay: null,
+        };
+
+        expect(methods.canResend.call(page, failed)).toBe(false);
+        expect(methods.resendHint.call(page, failed)).toBe(
+            'frosh-mail-archive.resend.notPossible'
+        );
+        expect(methods.resendTooltip.call(page, failed)).toBe(
+            'frosh-mail-archive.resend.notPossible'
+        );
+    });
+
+    it('explains that a flow mail is rendered again', () => {
+        const failed = { emlPath: null, flowReplay: { version: 1 } };
+
+        expect(methods.canResend.call(page, failed)).toBe(true);
+        expect(methods.resendTooltip.call(page, failed)).toBe(
+            'frosh-mail-archive.resend.rerenderHint'
+        );
+    });
+
+    it('keeps the plain resend tooltip for mails with an EML', () => {
+        const sent = { emlPath: 'mails/a.eml.gz' };
+
+        expect(methods.resendHint.call(page, sent)).toBe('');
+        expect(methods.resendTooltip.call(page, sent)).toBe(
+            'frosh-mail-archive.list.actions.resendAction'
+        );
+    });
+
+    it('does not call the api for a mail that cannot be resent', () => {
+        const resendMail = vi.fn();
+        const listPage = { ...createPage(resendMail), isLoading: false };
+
+        methods.resendMail.call(listPage, { id: 'failed', emlPath: null });
+
+        expect(resendMail).not.toHaveBeenCalled();
+        expect(listPage.isLoading).toBe(false);
+    });
+
+    it('shows why a re-render failed and reloads the list for the new attempt', async () => {
+        const resendMail = vi.fn().mockRejectedValue({
+            response: {
+                data: {
+                    errors: [
+                        {
+                            code: 'MAIL_ARCHIVE__RERENDER_DATA_GONE',
+                            detail: 'The data of this mail no longer exists (order 1).',
+                        },
+                    ],
+                },
+            },
+        });
+        const listPage = {
+            ...createPage(resendMail),
+            createNotificationSuccess: vi.fn(),
+        };
+
+        methods.resendMail.call(listPage, {
+            id: 'failed',
+            emlPath: null,
+            flowReplay: { version: 1 },
+        });
+        await flushPromises();
+
+        expect(listPage.createNotificationError).toHaveBeenCalledWith({
+            title: 'frosh-mail-archive.detail.resend-error-notification.title',
+            message: 'frosh-mail-archive.resend.errors.dataGone',
+        });
+        expect(listPage.getList).toHaveBeenCalledOnce();
+        expect(listPage.isLoading).toBe(false);
+    });
+
+    it('skips mails that cannot be resent in a bulk resend', async () => {
+        const resendMail = vi.fn().mockResolvedValue(undefined);
+        const listPage = createPage(resendMail);
+        listPage.selectedItems = {
+            first: { emlPath: 'mails/first.eml.gz' },
+            failed: { emlPath: null, flowReplay: null },
+            flow: { emlPath: null, flowReplay: { version: 1 } },
+        };
+
+        await methods.onBulkResendClick.call(listPage);
+
+        expect(resendMail.mock.calls).toEqual([['first'], ['flow']]);
     });
 });

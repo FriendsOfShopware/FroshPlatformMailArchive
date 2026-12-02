@@ -12,6 +12,13 @@ import {
 import { loadSendHistories } from '../../util/send-history.mjs';
 import { addReadableAssociations } from '../../util/readable-associations.mjs';
 import '../../component/frosh-mail-archive-cell';
+import {
+    canResend,
+    escapeHtml,
+    failedStateTooltip,
+    resendErrorMessage,
+    resendHintKey,
+} from '../../util/resend.mjs';
 
 const emptyFilter = () => ({
     salesChannelId: null,
@@ -324,7 +331,38 @@ Component.register('frosh-mail-archive-index', {
                 });
         },
 
+        canResend(item) {
+            return canResend(item);
+        },
+
+        // Hint for re-rendered and not resendable mails, empty for an ordinary resend (escaped: v-tooltip renders HTML)
+        resendHint(item) {
+            const key = resendHintKey(item);
+
+            return key ? escapeHtml(this.$t(key)) : '';
+        },
+
+        resendTooltip(item) {
+            return (
+                this.resendHint(item) ||
+                escapeHtml(
+                    this.$t('frosh-mail-archive.list.actions.resendAction')
+                )
+            );
+        },
+
+        failedStateTooltip(item) {
+            return failedStateTooltip(
+                item,
+                this.$t('frosh-mail-archive.list.columns.transportFailed')
+            );
+        },
+
         resendMail(item) {
+            if (!canResend(item)) {
+                return;
+            }
+
             this.isLoading = true;
 
             this.froshMailArchiveService
@@ -340,15 +378,19 @@ Component.register('frosh-mail-archive-index', {
                     });
                     await this.getList();
                 })
-                .catch(() => {
+                .catch(async (error) => {
                     this.createNotificationError({
                         title: this.$t(
                             'frosh-mail-archive.detail.resend-error-notification.title'
                         ),
-                        message: this.$t(
+                        message: resendErrorMessage(
+                            error,
+                            (key, params) => this.$t(key, params),
                             'frosh-mail-archive.detail.resend-error-notification.message'
                         ),
                     });
+                    // a failed re-render adds a failed attempt to the send history
+                    await this.getList();
                 })
                 .finally(() => {
                     this.isLoading = false;
@@ -356,19 +398,24 @@ Component.register('frosh-mail-archive-index', {
         },
 
         onBulkResendClick() {
-            const ids = Object.keys(this.selectedItems);
+            // Mails that cannot be sent again (no EML, no body, no flow replay) are skipped instead of stopping the run
+            const ids = Object.entries(this.selectedItems)
+                .filter(([, item]) => canResend(item))
+                .map(([id]) => id);
             if (ids.length === 0) {
                 return;
             }
             this.isLoading = true;
 
             return this.bulkResendFunc(ids)
-                .catch(() => {
+                .catch((error) => {
                     this.createNotificationError({
                         title: this.$t(
                             'frosh-mail-archive.detail.resend-error-notification.title'
                         ),
-                        message: this.$t(
+                        message: resendErrorMessage(
+                            error,
+                            (key, params) => this.$t(key, params),
                             'frosh-mail-archive.detail.resend-error-notification.message'
                         ),
                     });
@@ -396,11 +443,15 @@ Component.register('frosh-mail-archive-index', {
         onDeleteFailed({ errorResponse }) {
             const detail = getDeleteErrorDetail(errorResponse);
 
+            // The notification renders its message as html
             this.createNotificationError({
                 title: this.$t('frosh-mail-archive.title'),
                 message:
-                    detail ??
-                    this.$t('frosh-mail-archive.list.actions.deleteError'),
+                    detail !== null && detail !== undefined
+                        ? escapeHtml(detail)
+                        : this.$t(
+                              'frosh-mail-archive.list.actions.deleteError'
+                          ),
             });
         },
 

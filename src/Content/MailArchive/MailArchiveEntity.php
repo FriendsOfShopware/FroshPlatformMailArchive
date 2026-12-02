@@ -59,6 +59,18 @@ class MailArchiveEntity extends Entity
 
     protected ?string $emlPath = null;
 
+    /**
+     * Why the mail failed: render error, empty body or transport error. null if it did not fail.
+     */
+    protected ?string $errorMessage = null;
+
+    /**
+     * What is needed to render a failed flow mail again, see FlowMailReplayer. null for every other mail.
+     *
+     * @var array<string, mixed>|null
+     */
+    protected ?array $flowReplay = null;
+
     protected ?string $salesChannelId = null;
 
     protected ?SalesChannelEntity $salesChannel = null;
@@ -409,5 +421,31 @@ class MailArchiveEntity extends Entity
     public function setTriggerUser(?UserEntity $triggerUser): void
     {
         $this->triggerUser = $triggerUser;
+    }
+
+    public function getErrorMessage(): ?string
+    {
+        return $this->errorMessage;
+    }
+
+    public function setErrorMessage(?string $errorMessage): void
+    {
+        $this->errorMessage = $errorMessage;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function getFlowReplay(): ?array
+    {
+        return $this->flowReplay;
+    }
+
+    /**
+     * @param array<string, mixed>|null $flowReplay
+     */
+    public function setFlowReplay(?array $flowReplay): void
+    {
+        $this->flowReplay = $flowReplay;
     }
 }

@@ -19,6 +19,20 @@
     max-width: 960px;
 }
 
+// Twig errors span several lines and quote the template
+.frosh-mail-archive__detail-error-message {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.frosh-mail-archive__detail-rerender-hint {
+    margin-bottom: 16px;
+}
+
+.frosh-mail-archive__detail-resend {
+    display: inline-block;
+}
+
 .frosh-mail-archive__detail-metadata {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

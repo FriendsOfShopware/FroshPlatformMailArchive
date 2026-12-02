@@ -80,6 +80,16 @@
                 "failed": "{count} failed"
             }
         },
+        "resend": {
+            "rerenderHint": "The mail is rendered again with the current data and the current template. If the order has changed since, for example, the mail shows the new state.",
+            "notPossible": "This mail did not come from a flow and cannot be rendered again. Fix the template and trigger the mail again.",
+            "errors": {
+                "dataGone": "The data of this mail no longer exists: the order or the customer has been deleted in the meantime.",
+                "renderFailed": "The mail could not be rendered again: {reason}",
+                "notSent": "The flow action did not send a mail. The mail template may have been deleted or there is no recipient.",
+                "unavailable": "This mail cannot be rendered again: {reason}"
+            }
+        },
         "detail": {
             "toolbar": {
                 "customer": "Open customer",
@@ -115,7 +125,9 @@
                 "attachments-incomplete-alert": "Some attachments might not show up while the mail is in pending state."
             },
             "alert": {
-                "transportFailed": "Mail delivery failed. Please check mailer settings and try again."
+                "transportFailed": "Mail delivery failed. Please check mailer settings and try again.",
+                "errorTitle": "Error message",
+                "earlierErrorTitle": "Error message of an earlier attempt"
             },
             "resend-modal": {
                 "title": "Resend mail",

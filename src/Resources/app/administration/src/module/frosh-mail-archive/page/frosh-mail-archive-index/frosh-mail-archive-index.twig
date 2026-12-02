@@ -58,26 +58,30 @@
                         name="regular-exclamation-triangle"
                         color="#f00"
                         class="frosh-mail-archive__data-grid-danger-icon"
-                        v-tooltip="{ message: $tc('frosh-mail-archive.list.columns.transportFailed') }"
+                        v-tooltip="{ message: failedStateTooltip(item), width: 400 }"
                         small
                         deprecated
                     ></sw-icon>
-                    <sw-button
+                    <span
                         v-if="acl.can('frosh_mail_archive:resend')"
-                        square
-                        size="small"
-                        variant="context"
-                        @click="resendMail(item)"
-                        deprecated
+                        v-tooltip="{ message: resendTooltip(item), width: 300 }"
                     >
-                        <sw-icon
-                            name="regular-undo"
-                            class="frosh-mail-archive__data-grid-danger-icon"
-                            v-tooltip="{ message: $tc('frosh-mail-archive.list.actions.resendAction') }"
-                            small
+                        <sw-button
+                            square
+                            size="small"
+                            variant="context"
+                            :disabled="!canResend(item)"
+                            @click="resendMail(item)"
                             deprecated
-                        ></sw-icon>
-                    </sw-button>
+                        >
+                            <sw-icon
+                                name="regular-undo"
+                                class="frosh-mail-archive__data-grid-danger-icon"
+                                small
+                                deprecated
+                            ></sw-icon>
+                        </sw-button>
+                    </span>
                 </template>
             </template>
 
@@ -90,8 +94,10 @@
                 </sw-context-menu-item>
                 <sw-context-menu-item
                     v-if="acl.can('frosh_mail_archive:resend')"
+                    v-tooltip="{ message: resendHint(item), disabled: !resendHint(item), width: 300 }"
                     class="sw-entity-listing__context-menu-show-action"
-                    @click="resendMail(item)"
+                    :disabled="!canResend(item)"
+                    @click="canResend(item) && resendMail(item)"
                 >
                     {{ $t('frosh-mail-archive.list.actions.resendAction') }}
                 </sw-context-menu-item>
