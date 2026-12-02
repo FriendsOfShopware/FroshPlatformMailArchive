@@ -33,13 +33,16 @@
             @delete-item-failed="onDeleteFailed"
             @delete-items-failed="onDeleteFailed"
         >
-            <template #column-receiver="{ item }">
-                <span v-for="(element, index) in item.receiver">
-                    {{ element }}
-                    &lt;
-                    <a :href="'`mailto:${index}`'">{{ index }}</a>
-                    &gt;
-                </span>
+            <template
+                v-for="column in metadataColumns"
+                :key="column.property"
+                #[`column-${column.property}`]="{ item }"
+            >
+                <frosh-mail-archive-cell
+                    :property="column.property"
+                    :item="item"
+                    :send-histories="sendHistories"
+                />
             </template>
 
             <template #column-createdAt="{ item, column }">
@@ -157,6 +160,55 @@
                         </sw-highlight-text>
                     </template>
                 </sw-entity-single-select>
+                <sw-text-field
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.sender')"
+                    v-model:value="filter.sender"
+                    deprecated
+                ></sw-text-field>
+                <sw-text-field
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.cc')"
+                    v-model:value="filter.cc"
+                    deprecated
+                ></sw-text-field>
+                <sw-text-field
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.bcc')"
+                    v-model:value="filter.bcc"
+                    deprecated
+                ></sw-text-field>
+                <sw-entity-single-select
+                    v-model:value="filter.orderId"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.order')"
+                    entity="order"
+                    labelProperty="orderNumber"
+                ></sw-entity-single-select>
+                <sw-entity-single-select
+                    v-model:value="filter.flowId"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.flow')"
+                    entity="flow"
+                ></sw-entity-single-select>
+                <sw-entity-single-select
+                    v-model:value="filter.mailTemplateTypeId"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.mailTemplate')"
+                    entity="mail_template_type"
+                ></sw-entity-single-select>
+                <sw-single-select
+                    v-model:value="filter.attachments"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.attachments')"
+                    :placeholder="$tc('frosh-mail-archive.list.sidebar.filters.allPlaceholder')"
+                    :options="attachmentsOptions"
+                ></sw-single-select>
+                <sw-single-select
+                    v-model:value="filter.sendHistory"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.sendHistory')"
+                    :placeholder="$tc('frosh-mail-archive.list.sidebar.filters.allPlaceholder')"
+                    :options="sendHistoryOptions"
+                ></sw-single-select>
+                <sw-single-select
+                    v-model:value="filter.triggerType"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.trigger')"
+                    :placeholder="$tc('frosh-mail-archive.list.sidebar.filters.allPlaceholder')"
+                    :options="triggerTypeOptions"
+                ></sw-single-select>
                 <sw-datepicker
                     v-model:value="filter.dateFrom"
                     dateType="date"

@@ -60,13 +60,13 @@
                         <dt>
                             {{ $t('frosh-mail-archive.detail.metadata.cc') }}
                         </dt>
-                        <dd>{{ emlHeaders.Cc ?? '-' }}</dd>
+                        <dd>{{ ccText }}</dd>
                     </sw-description-list>
                     <sw-description-list>
                         <dt>
                             {{ $t('frosh-mail-archive.detail.metadata.bcc') }}
                         </dt>
-                        <dd>{{ emlHeaders.Bcc  ?? '-' }}</dd>
+                        <dd>{{ bccText }}</dd>
                     </sw-description-list>
                     <sw-description-list>
                         <dt>
@@ -137,6 +137,12 @@
                             </router-link>
                         </dd>
                         <dd v-else>-</dd>
+                    </sw-description-list>
+                    <sw-description-list>
+                        <dt>
+                            {{ $t('frosh-mail-archive.detail.metadata.trigger') }}
+                        </dt>
+                        <dd>{{ triggerText }}</dd>
                     </sw-description-list>
                 </div>
             </sw-card>

@@ -8,7 +8,8 @@ import './index';
 
 async function mountDetail(
     fetchEmlHeaders: ReturnType<typeof vi.fn>,
-    fetchPreviewImageSources = vi.fn().mockResolvedValue([])
+    fetchPreviewImageSources = vi.fn().mockResolvedValue([]),
+    archiveData: Record<string, unknown> = {}
 ) {
     return mountShopwareComponent('frosh-mail-archive-detail', {
         props: { archiveId: 'first' },
@@ -28,6 +29,7 @@ async function mountDetail(
                             attachments: [],
                             htmlText: '<p>Hello</p>',
                             createdAt: '2026-10-23T10:00:00+00:00',
+                            ...archiveData,
                         })),
                     }),
                 },
@@ -154,6 +156,66 @@ describe('mail detail header loading', () => {
         expect(wrapper.text()).toContain('Message first');
         expect(wrapper.text()).toContain('current@example.com');
         expect(wrapper.text()).not.toContain('outdated@example.com');
+    });
+
+    it('shows the stored CC and BCC when the EML has no such headers', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            {
+                cc: { 'copy@example.com': 'Copy Person' },
+                bcc: { 'blind@example.com': '' },
+            }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Copy Person <copy@example.com>');
+        expect(wrapper.text()).toContain('blind@example.com');
+    });
+
+    it('prefers the CC of the EML over the stored one', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({ Cc: 'header@example.com' }),
+            vi.fn().mockResolvedValue([]),
+            { cc: { 'stored@example.com': '' } }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('header@example.com');
+        expect(wrapper.text()).not.toContain('stored@example.com');
+    });
+
+    it('shows what triggered the mail, with the name of the user for the administration', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            {
+                triggerType: 'admin',
+                triggerUser: {
+                    firstName: 'Anna',
+                    lastName: 'Admin',
+                    username: 'anna',
+                },
+            }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Triggered by');
+        expect(wrapper.text()).toContain('Administration · Anna Admin');
+    });
+
+    it('shows a dash as trigger of mails archived before it was stored', async () => {
+        const wrapper = await mountDetail(vi.fn().mockResolvedValue({}));
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        const row = wrapper
+            .findAll('dl')
+            .find((entry) => entry.text().includes('Triggered by'));
+        expect(row?.find('dd').text()).toBe('-');
     });
 
     it('allows images from the shop origins in the preview', async () => {
