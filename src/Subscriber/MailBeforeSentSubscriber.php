@@ -28,6 +28,9 @@ class MailBeforeSentSubscriber implements EventSubscriberInterface
         /** @var string $flowId */
         $flowId = $e->getData()['flowId'] ?? '';
 
+        /** @var string $salesChannelId */
+        $salesChannelId = $e->getData()['salesChannelId'] ?? '';
+
         /** @var string $mailTemplateId */
         $mailTemplateId = $e->getData()['templateId'] ?? $e->getData()['mailTemplateId'] ?? '';
 
@@ -35,5 +38,6 @@ class MailBeforeSentSubscriber implements EventSubscriberInterface
         $e->getMessage()->getHeaders()->addTextHeader(MailSender::FROSH_ORDER_ID_HEADER, $orderId);
         $e->getMessage()->getHeaders()->addTextHeader(MailSender::FROSH_FLOW_ID_HEADER, $flowId);
         $e->getMessage()->getHeaders()->addTextHeader(MailSender::FROSH_MAIL_TEMPLATE_ID_HEADER, $mailTemplateId);
+        $e->getMessage()->getHeaders()->addTextHeader(MailSender::FROSH_SALES_CHANNEL_ID_HEADER, $salesChannelId);
     }
 }

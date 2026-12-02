@@ -41,6 +41,8 @@
         :allow-edit="false"
         :allow-delete="false"
         :full-page="false"
+        :show-settings="true"
+        identifier="frosh-mail-archive-customer-tab"
         :disable-data-fetching="true"
         @page-change="onPageChange"
     >
@@ -58,6 +60,18 @@
 
         <template #column-transportState="{ item }">
             {{ translateState(item.transportState) }}
+        </template>
+
+        <template
+            v-for="column in metadataColumns"
+            :key="column.property"
+            #[`column-${column.property}`]="{ item }"
+        >
+            <frosh-mail-archive-cell
+                :property="column.property"
+                :item="item"
+                :send-histories="sendHistories"
+            />
         </template>
 
         <template #detail-action="{ item }">

@@ -9,6 +9,7 @@ use Frosh\MailArchive\Content\MailArchive\MailArchiveEntity;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveException;
 use Frosh\MailArchive\Controller\Api\MailArchiveController;
 use Frosh\MailArchive\Services\EmlFileManager;
+use Frosh\MailArchive\Services\MailSender;
 use Frosh\MailArchive\Services\PreviewImageSourceProvider;
 use Frosh\MailArchive\Services\ResendRecipientOverride;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -175,7 +176,7 @@ class MailArchiveControllerTest extends TestCase
             'Archived content',
             '--parts--',
         ]), false);
-        $fileManager = $this->createMock(EmlFileManager::class);
+        $fileManager = $this->createStub(EmlFileManager::class);
         $fileManager->method('getEmlAsMessage')->willReturn($message);
         $sender = $this->createMock(AbstractMailSender::class);
         $sentEmail = null;
@@ -205,6 +206,57 @@ class MailArchiveControllerTest extends TestCase
         static::assertSame('2026-10-17T10:00:00+02:00', $sentEmail->getDate()?->format(\DATE_ATOM));
         static::assertFalse($sentEmail->getHeaders()->has('Content-Type'));
         static::assertStringContainsString('Archived content', $sentEmail->getTextBody() ?? '');
+    }
+
+    public function testResendPassesTheLinkedRecordsOfTheSourceMail(): void
+    {
+        $archive = new MailArchiveEntity();
+        $archive->setId('018f8dd0865b7f37a99b37e811b91a09');
+        $archive->setEmlPath('mails/archive.eml.gz');
+        $archive->setCustomerId('018f8dd0865b7f37a99b37e811b91a01');
+        $archive->setOrderId('018f8dd0865b7f37a99b37e811b91a02');
+        $archive->setFlowId('018f8dd0865b7f37a99b37e811b91a03');
+        $archive->setMailTemplateId('018f8dd0865b7f37a99b37e811b91a04');
+        $archive->setSalesChannelId('018f8dd0865b7f37a99b37e811b91a05');
+        $message = (new MailMimeParser())->parse(implode("\r\n", [
+            'From: sender@example.com',
+            'To: recipient@example.com',
+            'Subject: Archived mail',
+            'Content-Type: text/plain; charset=UTF-8',
+            '',
+            'Archived content',
+        ]), false);
+        $fileManager = $this->createStub(EmlFileManager::class);
+        $fileManager->method('getEmlAsMessage')->willReturn($message);
+        $sender = $this->createMock(AbstractMailSender::class);
+        $sentEmail = null;
+        $sender->expects($this->once())->method('send')->willReturnCallback(
+            static function (Email $email) use (&$sentEmail): void {
+                $sentEmail = $email;
+            },
+        );
+        $request = new Request([], ['mailId' => $archive->getId()]);
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+        $controller = new MailArchiveController(
+            new StaticEntityRepository([new EntityCollection([$archive])]),
+            new StaticEntityRepository([]),
+            $sender,
+            $requestStack,
+            $fileManager,
+            new ResendRecipientOverride(),
+            new PreviewImageSourceProvider(new StaticEntityRepository([]), '', ''),
+        );
+
+        $controller->resend($request, Context::createDefaultContext());
+
+        static::assertInstanceOf(Email::class, $sentEmail);
+        $headers = $sentEmail->getHeaders();
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a01', $headers->get(MailSender::FROSH_CUSTOMER_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a02', $headers->get(MailSender::FROSH_ORDER_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a03', $headers->get(MailSender::FROSH_FLOW_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a04', $headers->get(MailSender::FROSH_MAIL_TEMPLATE_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a05', $headers->get(MailSender::FROSH_SALES_CHANNEL_ID_HEADER)?->getBodyAsString());
     }
 
     /**
