@@ -8,6 +8,19 @@
             "failed": "failed",
             "unknown": "unknown"
         },
+        "trigger": {
+            "type": {
+                "storefront": "Storefront",
+                "store_api": "Store API",
+                "admin": "Administration",
+                "integration": "API integration",
+                "http": "Webhook/HTTP",
+                "queue": "Queue",
+                "scheduled_task": "Scheduled task",
+                "cli": "Console",
+                "unknown": "unknown"
+            }
+        },
         "list": {
             "actions": {
                 "bulkResendAction": "Resend",
@@ -20,8 +33,19 @@
                 "sentDate": "Sent date",
                 "subject": "Subject",
                 "receiver": "Recipients",
+                "sender": "Sender",
+                "cc": "CC",
+                "bcc": "BCC",
+                "customer": "Customer",
+                "salesChannel": "Sales Channel",
+                "order": "Order",
+                "flow": "Flow",
+                "mailTemplate": "Email template",
                 "transportState": "State",
-                "transportFailed": "Mail delivery failed."
+                "transportFailed": "Mail delivery failed.",
+                "attachments": "Attachments",
+                "sendHistory": "Send history",
+                "trigger": "Triggered by"
             },
             "sidebar": {
                 "refresh": "Refresh",
@@ -34,8 +58,36 @@
                     "transportStatePlaceholder": "Select state",
                     "dateFrom": "Sent date from",
                     "dateTo": "Sent date to",
-                    "resetFilter": "Reset filter"
+                    "resetFilter": "Reset filter",
+                    "sender": "Sender",
+                    "cc": "CC",
+                    "bcc": "BCC",
+                    "order": "Order",
+                    "flow": "Flow",
+                    "mailTemplate": "Mail template",
+                    "attachments": "Attachments",
+                    "attachmentsWith": "with attachments",
+                    "attachmentsWithout": "without attachments",
+                    "sendHistory": "Send history",
+                    "sendHistoryMultiple": "several attempts",
+                    "sendHistorySingle": "one attempt",
+                    "allPlaceholder": "All",
+                    "trigger": "Triggered by"
                 }
+            },
+            "sendHistory": {
+                "attempt": "Attempt {position} of {total}",
+                "failed": "{count} failed"
+            }
+        },
+        "resend": {
+            "rerenderHint": "The mail is rendered again with the current data and the current template. If the order has changed since, for example, the mail shows the new state.",
+            "notPossible": "This mail did not come from a flow and cannot be rendered again. Fix the template and trigger the mail again.",
+            "errors": {
+                "dataGone": "The data of this mail no longer exists: the order or the customer has been deleted in the meantime.",
+                "renderFailed": "The mail could not be rendered again: {reason}",
+                "notSent": "The flow action did not send a mail. The mail template may have been deleted or there is no recipient.",
+                "unavailable": "This mail cannot be rendered again: {reason}"
             }
         },
         "detail": {
@@ -56,7 +108,8 @@
                 "customer": "Customer",
                 "order": "Order",
                 "flow": "Flow",
-                "mail-template": "Email template"
+                "mail-template": "Email template",
+                "trigger": "Triggered by"
             },
             "content": {
                 "title": "Content"
@@ -72,7 +125,9 @@
                 "attachments-incomplete-alert": "Some attachments might not show up while the mail is in pending state."
             },
             "alert": {
-                "transportFailed": "Mail delivery failed. Please check mailer settings and try again."
+                "transportFailed": "Mail delivery failed. Please check mailer settings and try again.",
+                "errorTitle": "Error message",
+                "earlierErrorTitle": "Error message of an earlier attempt"
             },
             "resend-modal": {
                 "title": "Resend mail",

@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    buildShopwareComponent,
     flushPromises,
     mountShopwareComponent,
 } from '@friendsofshopware/vitest-shopware-admin-bridge/test-utils';
 import enGB from '../../snippet/en-GB.json';
 import './index';
+import '../../component/frosh-mail-archive-cell';
 
+const cellComponent = await buildShopwareComponent('frosh-mail-archive-cell');
 const customerTab = enGB['frosh-mail-archive'].customerTab;
 
 function createSearch(total = 0) {
-    return vi.fn(async () => ({ total, length: total }));
+    return vi.fn(async () =>
+        Object.assign(new Array(total).fill({ id: 'mail' }), { total })
+    );
 }
 
 async function mountTab(
@@ -21,7 +26,9 @@ async function mountTab(
         {
             props: { customer: { id: 'customer', email } },
             global: {
+                components: { 'frosh-mail-archive-cell': cellComponent },
                 provide: {
+                    froshMailArchiveService: {},
                     repositoryFactory: { create: () => ({ search }) },
                 },
                 stubs: {
@@ -34,7 +41,12 @@ async function mountTab(
                     'sw-alert': { template: '<div><slot /></div>' },
                     'sw-entity-listing': {
                         name: 'sw-entity-listing',
-                        props: ['columns', 'disableDataFetching'],
+                        props: [
+                            'columns',
+                            'disableDataFetching',
+                            'identifier',
+                            'showSettings',
+                        ],
                         template: '<div />',
                     },
                     'sw-empty-state': true,
@@ -55,6 +67,10 @@ function lastCriteria(search: ReturnType<typeof vi.fn>) {
         limit: number;
         filters: unknown[];
         sortings: unknown[];
+        associations: {
+            association: string;
+            criteria: { associations: { association: string }[] };
+        }[];
     };
 }
 
@@ -180,7 +196,10 @@ describe('customer mail archive tab', () => {
     it('drops the previous results and shows the error when a later search fails', async () => {
         const search = vi
             .fn()
-            .mockResolvedValueOnce({ total: 1, length: 1 })
+            .mockResolvedValueOnce(
+                Object.assign([{ id: 'mail' }], { total: 1 })
+            )
+            .mockResolvedValueOnce([])
             .mockRejectedValue(new Error('offline'));
         const { wrapper } = await mountTab('a@b.de', search);
         expect(
@@ -200,7 +219,7 @@ describe('customer mail archive tab', () => {
         const search = vi
             .fn()
             .mockRejectedValueOnce(new Error('offline'))
-            .mockResolvedValue({ total: 0, length: 0 });
+            .mockResolvedValue(Object.assign([], { total: 0 }));
         const { wrapper } = await mountTab('a@b.de', search);
 
         await wrapper.find('button').trigger('click');
@@ -208,5 +227,109 @@ describe('customer mail archive tab', () => {
 
         expect(search).toHaveBeenCalledTimes(2);
         expect(wrapper.text()).not.toContain(customerTab.loadError);
+    });
+
+    it('shows the columns of the main list except the customer, in the same order', async () => {
+        const { wrapper } = await mountTab('a@b.de', createSearch(1));
+
+        const columns = wrapper
+            .findComponent({ name: 'sw-entity-listing' })
+            .props('columns') as { property: string; visible?: boolean }[];
+        expect(columns.map((column) => column.property)).toEqual([
+            'createdAt',
+            'transportState',
+            'subject',
+            'receiver',
+            'sender',
+            'cc',
+            'bcc',
+            'salesChannel',
+            'order',
+            'flow',
+            'mailTemplate',
+            'attachments',
+            'sendHistory',
+            'trigger',
+        ]);
+        expect(columns.every((column) => column.visible === undefined)).toBe(
+            true
+        );
+    });
+
+    it('stores the column settings under its own identifier', async () => {
+        const { wrapper } = await mountTab('a@b.de', createSearch(1));
+
+        const listing = wrapper.findComponent({ name: 'sw-entity-listing' });
+        expect(listing.props('identifier')).toBe(
+            'frosh-mail-archive-customer-tab'
+        );
+        expect(listing.props('showSettings')).toBe(true);
+    });
+
+    it('loads the records shown in the columns, but not the customer', async () => {
+        const { search } = await mountTab('a@b.de');
+
+        const associations = lastCriteria(search).associations;
+        expect(
+            associations.map((association) => association.association).sort()
+        ).toEqual([
+            'attachments',
+            'flow',
+            'mailTemplate',
+            'order',
+            'salesChannel',
+            'triggerUser',
+        ]);
+        expect(
+            associations.find(
+                (association) => association.association === 'mailTemplate'
+            )?.criteria.associations[0].association
+        ).toBe('mailTemplateType');
+    });
+
+    it('loads the send history of the listed mails in one extra request', async () => {
+        const search = vi
+            .fn()
+            .mockResolvedValueOnce(
+                Object.assign(
+                    [
+                        { id: 'resend', sourceMailId: 'original' },
+                        { id: 'single', sourceMailId: null },
+                    ],
+                    { total: 2 }
+                )
+            )
+            .mockResolvedValue([
+                { id: 'original', sourceMailId: null },
+                { id: 'resend', sourceMailId: 'original' },
+            ]);
+        const { wrapper } = await mountTab('a@b.de', search);
+
+        expect(search).toHaveBeenCalledTimes(2);
+        const criteria = (search.mock.calls[1] as unknown[])[0] as any;
+        expect(criteria.limit).toBeNull();
+        expect(criteria.filters[0].queries).toEqual([
+            { type: 'equalsAny', field: 'id', value: 'original|single' },
+            {
+                type: 'equalsAny',
+                field: 'sourceMailId',
+                value: 'original|single',
+            },
+        ]);
+        expect(criteria.includes.frosh_mail_archive).toEqual([
+            'id',
+            'createdAt',
+            'transportState',
+            'sourceMailId',
+        ]);
+        expect(Object.keys((wrapper.vm as any).sendHistories)).toEqual([
+            'original',
+        ]);
+    });
+
+    it('does not ask for send histories when there are no mails', async () => {
+        const { search } = await mountTab('a@b.de');
+
+        expect(search).toHaveBeenCalledTimes(1);
     });
 });

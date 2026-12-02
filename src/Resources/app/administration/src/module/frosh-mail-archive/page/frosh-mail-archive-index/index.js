@@ -4,6 +4,38 @@ const utils = Shopware.Utils;
 import template from './frosh-mail-archive-index.twig';
 import './frosh-mail-archive-index.scss';
 import { getDeleteErrorDetail } from './delete-error.mjs';
+import { TRIGGER_TYPES } from '../../util/format-trigger.mjs';
+import {
+    archiveColumns,
+    METADATA_PROPERTIES,
+} from '../../util/archive-columns.mjs';
+import { loadSendHistories } from '../../util/send-history.mjs';
+import '../../component/frosh-mail-archive-cell';
+import {
+    canResend,
+    escapeHtml,
+    failedStateTooltip,
+    resendErrorMessage,
+    resendHintKey,
+} from '../../util/resend.mjs';
+
+const emptyFilter = () => ({
+    salesChannelId: null,
+    transportState: null,
+    customerId: null,
+    dateFrom: null,
+    dateTo: null,
+    term: null,
+    sender: null,
+    cc: null,
+    bcc: null,
+    orderId: null,
+    flowId: null,
+    mailTemplateTypeId: null,
+    attachments: null,
+    sendHistory: null,
+    triggerType: null,
+});
 
 Component.register('frosh-mail-archive-index', {
     template,
@@ -24,54 +56,64 @@ Component.register('frosh-mail-archive-index', {
             repository: null,
             items: null,
             isLoading: true,
-            filter: {
-                salesChannelId: null,
-                transportState: null,
-                customerId: null,
-                dateFrom: null,
-                dateTo: null,
-                term: null,
-            },
+            filter: emptyFilter(),
             selectedItems: {},
+            sendHistories: {},
         };
     },
 
     computed: {
         columns() {
-            return [
-                {
-                    property: 'createdAt',
-                    dataIndex: 'createdAt',
-                    label: 'frosh-mail-archive.list.columns.sentDate',
-                    primary: true,
-                    routerLink: 'frosh.mail.archive.detail',
-                },
-                {
-                    property: 'transportState',
-                    dataIndex: 'transportState',
-                    label: 'frosh-mail-archive.list.columns.transportState',
-                    allowResize: true,
-                },
-                {
-                    property: 'subject',
-                    dataIndex: 'subject',
-                    label: 'frosh-mail-archive.list.columns.subject',
-                    allowResize: true,
-                    routerLink: 'frosh.mail.archive.detail',
-                },
-                {
-                    property: 'receiver',
-                    dataIndex: 'receiver',
-                    label: 'frosh-mail-archive.list.columns.receiver',
-                    allowResize: true,
-                },
-            ];
+            return archiveColumns();
+        },
+        metadataColumns() {
+            return this.columns.filter((column) =>
+                METADATA_PROPERTIES.includes(column.property)
+            );
         },
         mailArchiveRepository() {
             return this.repositoryFactory.create('frosh_mail_archive');
         },
         date() {
             return Shopware.Filter.getByName('date');
+        },
+        attachmentsOptions() {
+            return [
+                {
+                    value: 'with',
+                    label: this.$t(
+                        'frosh-mail-archive.list.sidebar.filters.attachmentsWith'
+                    ),
+                },
+                {
+                    value: 'without',
+                    label: this.$t(
+                        'frosh-mail-archive.list.sidebar.filters.attachmentsWithout'
+                    ),
+                },
+            ];
+        },
+        sendHistoryOptions() {
+            return [
+                {
+                    value: 'multiple',
+                    label: this.$t(
+                        'frosh-mail-archive.list.sidebar.filters.sendHistoryMultiple'
+                    ),
+                },
+                {
+                    value: 'single',
+                    label: this.$t(
+                        'frosh-mail-archive.list.sidebar.filters.sendHistorySingle'
+                    ),
+                },
+            ];
+        },
+        triggerTypeOptions() {
+            return TRIGGER_TYPES.map((type) => ({
+                value: type,
+                label: this.translateTriggerType(type),
+            }));
         },
         transportStateOptions() {
             return [
@@ -96,6 +138,18 @@ Component.register('frosh-mail-archive-index', {
     },
 
     methods: {
+        // Loads every attempt of the listed mails in one request
+        async loadSendHistories(mails) {
+            this.sendHistories = await loadSendHistories(
+                this.mailArchiveRepository,
+                mails
+            );
+        },
+
+        translateTriggerType(type) {
+            return this.$t(`frosh-mail-archive.trigger.type.${type}`);
+        },
+
         translateState(state) {
             return this.$t(`frosh-mail-archive.state.${state}`);
         },
@@ -140,6 +194,13 @@ Component.register('frosh-mail-archive-index', {
 
             const criteria = new Criteria(this.page, this.limit);
             criteria.setTerm(this.term);
+            criteria.addAssociation('customer');
+            criteria.addAssociation('salesChannel');
+            criteria.addAssociation('order');
+            criteria.addAssociation('flow');
+            criteria.addAssociation('mailTemplate.mailTemplateType');
+            criteria.addAssociation('attachments');
+            criteria.addAssociation('triggerUser');
 
             if (this.filter.transportState) {
                 criteria.addFilter(
@@ -162,6 +223,65 @@ Component.register('frosh-mail-archive-index', {
             if (this.filter.customerId) {
                 criteria.addFilter(
                     Criteria.equals('customerId', this.filter.customerId)
+                );
+            }
+
+            for (const field of ['sender', 'cc', 'bcc']) {
+                if (this.filter[field]) {
+                    criteria.addFilter(
+                        Criteria.contains(field, this.filter[field])
+                    );
+                }
+            }
+
+            for (const field of ['orderId', 'flowId']) {
+                if (this.filter[field]) {
+                    criteria.addFilter(
+                        Criteria.equals(field, this.filter[field])
+                    );
+                }
+            }
+
+            if (this.filter.triggerType) {
+                criteria.addFilter(
+                    Criteria.equals('triggerType', this.filter.triggerType)
+                );
+            }
+
+            if (this.filter.mailTemplateTypeId) {
+                criteria.addFilter(
+                    Criteria.equals(
+                        'mailTemplate.mailTemplateTypeId',
+                        this.filter.mailTemplateTypeId
+                    )
+                );
+            }
+
+            if (this.filter.attachments) {
+                const noAttachment = Criteria.equals('attachments.id', null);
+
+                criteria.addFilter(
+                    this.filter.attachments === 'with'
+                        ? Criteria.not('AND', [noAttachment])
+                        : noAttachment
+                );
+            }
+
+            if (this.filter.sendHistory) {
+                // a mail with resends, or a resend itself
+                const multiple = Criteria.multi('OR', [
+                    Criteria.not('AND', [
+                        Criteria.equals('sourceMailId', null),
+                    ]),
+                    Criteria.not('AND', [
+                        Criteria.equals('sourceMails.id', null),
+                    ]),
+                ]);
+
+                criteria.addFilter(
+                    this.filter.sendHistory === 'multiple'
+                        ? multiple
+                        : Criteria.not('OR', [multiple])
                 );
             }
 
@@ -190,7 +310,8 @@ Component.register('frosh-mail-archive-index', {
 
             return this.mailArchiveRepository
                 .search(criteria, Shopware.Context.api)
-                .then((searchResult) => {
+                .then(async (searchResult) => {
+                    await this.loadSendHistories([...searchResult]);
                     this.items = searchResult;
                     this.total = searchResult.total;
                     this.isLoading = false;
@@ -198,7 +319,38 @@ Component.register('frosh-mail-archive-index', {
                 });
         },
 
+        canResend(item) {
+            return canResend(item);
+        },
+
+        // Hint for re-rendered and not resendable mails, empty for an ordinary resend (escaped: v-tooltip renders HTML)
+        resendHint(item) {
+            const key = resendHintKey(item);
+
+            return key ? escapeHtml(this.$t(key)) : '';
+        },
+
+        resendTooltip(item) {
+            return (
+                this.resendHint(item) ||
+                escapeHtml(
+                    this.$t('frosh-mail-archive.list.actions.resendAction')
+                )
+            );
+        },
+
+        failedStateTooltip(item) {
+            return failedStateTooltip(
+                item,
+                this.$t('frosh-mail-archive.list.columns.transportFailed')
+            );
+        },
+
         resendMail(item) {
+            if (!canResend(item)) {
+                return;
+            }
+
             this.isLoading = true;
 
             this.froshMailArchiveService
@@ -214,15 +366,19 @@ Component.register('frosh-mail-archive-index', {
                     });
                     await this.getList();
                 })
-                .catch(() => {
+                .catch(async (error) => {
                     this.createNotificationError({
                         title: this.$t(
                             'frosh-mail-archive.detail.resend-error-notification.title'
                         ),
-                        message: this.$t(
+                        message: resendErrorMessage(
+                            error,
+                            (key, params) => this.$t(key, params),
                             'frosh-mail-archive.detail.resend-error-notification.message'
                         ),
                     });
+                    // a failed re-render adds a failed attempt to the send history
+                    await this.getList();
                 })
                 .finally(() => {
                     this.isLoading = false;
@@ -230,19 +386,24 @@ Component.register('frosh-mail-archive-index', {
         },
 
         onBulkResendClick() {
-            const ids = Object.keys(this.selectedItems);
+            // Mails that cannot be sent again (no EML, no body, no flow replay) are skipped instead of stopping the run
+            const ids = Object.entries(this.selectedItems)
+                .filter(([, item]) => canResend(item))
+                .map(([id]) => id);
             if (ids.length === 0) {
                 return;
             }
             this.isLoading = true;
 
             return this.bulkResendFunc(ids)
-                .catch(() => {
+                .catch((error) => {
                     this.createNotificationError({
                         title: this.$t(
                             'frosh-mail-archive.detail.resend-error-notification.title'
                         ),
-                        message: this.$t(
+                        message: resendErrorMessage(
+                            error,
+                            (key, params) => this.$t(key, params),
                             'frosh-mail-archive.detail.resend-error-notification.message'
                         ),
                     });
@@ -270,23 +431,20 @@ Component.register('frosh-mail-archive-index', {
         onDeleteFailed({ errorResponse }) {
             const detail = getDeleteErrorDetail(errorResponse);
 
+            // The notification renders its message as html
             this.createNotificationError({
                 title: this.$t('frosh-mail-archive.title'),
                 message:
-                    detail ??
-                    this.$t('frosh-mail-archive.list.actions.deleteError'),
+                    detail !== null && detail !== undefined
+                        ? escapeHtml(detail)
+                        : this.$t(
+                              'frosh-mail-archive.list.actions.deleteError'
+                          ),
             });
         },
 
         resetFilter() {
-            this.filter = {
-                salesChannelId: null,
-                transportState: null,
-                customerId: null,
-                dateFrom: null,
-                dateTo: null,
-                term: null,
-            };
+            this.filter = emptyFilter();
         },
     },
 

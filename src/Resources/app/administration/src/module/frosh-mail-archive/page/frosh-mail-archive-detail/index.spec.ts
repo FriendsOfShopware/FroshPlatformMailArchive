@@ -8,7 +8,9 @@ import './index';
 
 async function mountDetail(
     fetchEmlHeaders: ReturnType<typeof vi.fn>,
-    fetchPreviewImageSources = vi.fn().mockResolvedValue([])
+    fetchPreviewImageSources = vi.fn().mockResolvedValue([]),
+    archiveData: Record<string, unknown> = {},
+    stubOverrides: Record<string, unknown> = {}
 ) {
     return mountShopwareComponent('frosh-mail-archive-detail', {
         props: { archiveId: 'first' },
@@ -28,6 +30,7 @@ async function mountDetail(
                             attachments: [],
                             htmlText: '<p>Hello</p>',
                             createdAt: '2026-10-23T10:00:00+00:00',
+                            ...archiveData,
                         })),
                     }),
                 },
@@ -46,6 +49,7 @@ async function mountDetail(
                 'sw-data-grid': true,
                 'sw-tagged-field': true,
                 'sw-button': true,
+                ...stubOverrides,
             },
         },
     });
@@ -156,6 +160,66 @@ describe('mail detail header loading', () => {
         expect(wrapper.text()).not.toContain('outdated@example.com');
     });
 
+    it('shows the stored CC and BCC when the EML has no such headers', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            {
+                cc: { 'copy@example.com': 'Copy Person' },
+                bcc: { 'blind@example.com': '' },
+            }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Copy Person <copy@example.com>');
+        expect(wrapper.text()).toContain('blind@example.com');
+    });
+
+    it('prefers the CC of the EML over the stored one', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({ Cc: 'header@example.com' }),
+            vi.fn().mockResolvedValue([]),
+            { cc: { 'stored@example.com': '' } }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('header@example.com');
+        expect(wrapper.text()).not.toContain('stored@example.com');
+    });
+
+    it('shows what triggered the mail, with the name of the user for the administration', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            {
+                triggerType: 'admin',
+                triggerUser: {
+                    firstName: 'Anna',
+                    lastName: 'Admin',
+                    username: 'anna',
+                },
+            }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Triggered by');
+        expect(wrapper.text()).toContain('Administration · Anna Admin');
+    });
+
+    it('shows a dash as trigger of mails archived before it was stored', async () => {
+        const wrapper = await mountDetail(vi.fn().mockResolvedValue({}));
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        const row = wrapper
+            .findAll('dl')
+            .find((entry) => entry.text().includes('Triggered by'));
+        expect(row?.find('dd').text()).toBe('-');
+    });
+
     it('allows images from the shop origins in the preview', async () => {
         const wrapper = await mountDetail(
             vi.fn().mockResolvedValue({}),
@@ -182,5 +246,129 @@ describe('mail detail header loading', () => {
         const source = wrapper.find('iframe[title="HTML"]').attributes('src');
 
         expect(atob(source.split(',')[1])).toContain('img-src data: cid:;');
+    });
+});
+
+describe('failed mails on the detail page', () => {
+    const wrappers: Awaited<ReturnType<typeof mountDetail>>[] = [];
+    const alertStub = {
+        props: ['variant', 'title'],
+        template:
+            '<div class="alert-stub" :data-variant="variant" :data-title="title"><slot /></div>',
+    };
+
+    beforeEach(() => {
+        Shopware.Locale.extend('en-GB', enGB);
+    });
+
+    afterEach(() => {
+        wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
+    });
+
+    it('shows the error message at the top of a failed mail', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            {
+                transportState: 'failed',
+                htmlText: null,
+                errorMessage:
+                    'Could not render Mail-Content (text/html) with error message: Unexpected "<"',
+            },
+            { 'sw-alert': alertStub }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        const alert = wrapper.find('.frosh-mail-archive__detail-error');
+        expect(alert.exists()).toBe(true);
+        expect(alert.attributes('data-variant')).toBe('error');
+        expect(alert.text()).toBe(
+            'Could not render Mail-Content (text/html) with error message: Unexpected "<"'
+        );
+        // the mailer hint is about transport errors and does not fit a render error
+        expect(wrapper.text()).not.toContain(
+            enGB['frosh-mail-archive'].detail.alert.transportFailed
+        );
+    });
+
+    it('keeps the mailer hint for failed mails without an error message', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            { transportState: 'failed', errorMessage: null },
+            { 'sw-alert': alertStub }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.find('.frosh-mail-archive__detail-error').exists()).toBe(
+            false
+        );
+        expect(wrapper.text()).toContain(
+            enGB['frosh-mail-archive'].detail.alert.transportFailed
+        );
+    });
+
+    it('cannot resend a failed mail that has neither an EML nor a flow replay', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            {
+                transportState: 'failed',
+                htmlText: null,
+                emlPath: null,
+                flowReplay: null,
+            }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.vm.canResend).toBe(false);
+        expect(wrapper.vm.resendHint).toBe(
+            enGB['frosh-mail-archive'].resend.notPossible
+        );
+
+        wrapper.vm.openResendModal();
+        expect(wrapper.vm.showResendModal).toBe(false);
+    });
+
+    it('renders a failed flow mail again and says so', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            {
+                transportState: 'failed',
+                htmlText: null,
+                emlPath: null,
+                flowReplay: {
+                    version: 1,
+                    eventName: 'checkout.order.placed',
+                    stored: {},
+                    config: {},
+                },
+            }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.vm.canResend).toBe(true);
+        expect(wrapper.vm.isRerender).toBe(true);
+        expect(wrapper.vm.resendHint).toBe(
+            enGB['frosh-mail-archive'].resend.rerenderHint
+        );
+    });
+
+    it('resends a sent mail without any hint', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            { transportState: 'sent', emlPath: 'mails/first.eml.gz' }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect(wrapper.vm.canResend).toBe(true);
+        expect(wrapper.vm.resendHint).toBe('');
     });
 });

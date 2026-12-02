@@ -40,7 +40,7 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
     public function onMessageFailed(FailedMessageEvent $e): void
     {
         $message = $e->getMessage();
-        $this->updateArchiveState($message, MailSender::TRANSPORT_STATE_FAILED);
+        $this->updateArchiveState($message, MailSender::TRANSPORT_STATE_FAILED, $e->getError()->getMessage());
     }
 
     public function onMessageSent(SentMessageEvent $event): void
@@ -49,7 +49,7 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
         $this->updateArchiveState($message, MailSender::TRANSPORT_STATE_SENT);
     }
 
-    private function updateArchiveState(RawMessage $message, string $newState): void
+    private function updateArchiveState(RawMessage $message, string $newState, ?string $errorMessage = null): void
     {
         if (!$message instanceof Email) {
             return;
@@ -64,12 +64,18 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
 
         $this->emlFileManager->writeFile($archiveId, $message->toString());
 
-        $attachments = $this->getAttachments($message, $archiveId);
-        $this->froshMailArchiveRepository->update([[
+        $update = [
             'id' => $archiveId,
             'transportState' => $newState,
-            'attachments' => $attachments,
-        ]], $context);
+            'attachments' => $this->getAttachments($message, $archiveId),
+        ];
+
+        // The latest transport error wins. A later successful retry leaves it in place as a record of the failure.
+        if ($errorMessage !== null && trim($errorMessage) !== '') {
+            $update['errorMessage'] = trim($errorMessage);
+        }
+
+        $this->froshMailArchiveRepository->update([$update], $context);
     }
 
     /**
