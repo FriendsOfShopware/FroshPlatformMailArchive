@@ -139,6 +139,8 @@ class MailArchiveController extends AbstractController
             $this->enrichFromDatabase($mailArchive, $email);
         }
 
+        $this->addLinkedRecordHeaders($mailArchive, $email);
+
         $receiver = $request->request->all()['receiver'] ?? null;
 
         if ($receiver !== null) {
@@ -271,6 +273,29 @@ class MailArchiveController extends AbstractController
             'contentType' => $attachment->getContentType(),
             'fileName' => $fileName,
         ]);
+    }
+
+    /**
+     * The archive removes these headers before it stores the EML, so a resend would otherwise lose the
+     * links to customer, order, flow, template and sales channel. MailSender reads and removes them again.
+     */
+    private function addLinkedRecordHeaders(MailArchiveEntity $mailArchive, Email $email): void
+    {
+        $headers = [
+            MailSender::FROSH_CUSTOMER_ID_HEADER => $mailArchive->getCustomerId(),
+            MailSender::FROSH_ORDER_ID_HEADER => $mailArchive->getOrderId(),
+            MailSender::FROSH_FLOW_ID_HEADER => $mailArchive->getFlowId(),
+            MailSender::FROSH_MAIL_TEMPLATE_ID_HEADER => $mailArchive->getMailTemplateId(),
+            MailSender::FROSH_SALES_CHANNEL_ID_HEADER => $mailArchive->getSalesChannelId(),
+        ];
+
+        foreach ($headers as $name => $value) {
+            $email->getHeaders()->remove($name);
+
+            if ($value !== null && $value !== '') {
+                $email->getHeaders()->addTextHeader($name, $value);
+            }
+        }
     }
 
     private function enrichFromEml(string $emlPath, Email $email): void
