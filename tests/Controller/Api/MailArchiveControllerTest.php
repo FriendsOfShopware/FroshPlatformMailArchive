@@ -59,6 +59,32 @@ class MailArchiveControllerTest extends TestCase
         static::assertFalse($request->attributes->has(PlatformRequest::ATTRIBUTE_SALES_CHANNEL_ID));
     }
 
+    public function testFetchEmlHeadersListsEveryAddressOfAnAddressHeader(): void
+    {
+        $archive = new MailArchiveEntity();
+        $archive->setId('018f8dd0865b7f37a99b37e811b91a09');
+        $archive->setEmlPath('mails/archive.eml.gz');
+        $message = (new MailMimeParser())->parse(implode("\r\n", [
+            'From: Shop <sender@example.com>',
+            'To: Recipient <recipient@example.com>',
+            'Cc: First Copy <first@example.com>, second@example.com,',
+            ' "Third, Copy" <third@example.com>',
+            'Subject: Archived mail',
+            '',
+            'Archived content',
+        ]), false);
+        $fileManager = $this->createMock(EmlFileManager::class);
+        $fileManager->method('getEmlAsMessage')->willReturn($message);
+        $controller = $this->createHeaderController([$archive], $fileManager);
+
+        $response = $controller->fetchEmlHeaders(new Request([], ['mailId' => $archive->getId()]), Context::createDefaultContext());
+        $headers = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        static::assertSame('First Copy <first@example.com>, second@example.com, Third, Copy <third@example.com>', $headers['Cc']);
+        static::assertSame('Recipient <recipient@example.com>', $headers['To']);
+        static::assertSame('Archived mail', $headers['Subject']);
+    }
+
     public function testFetchEmlHeadersReturnsEmptyHeadersForLegacyMail(): void
     {
         $archive = new MailArchiveEntity();

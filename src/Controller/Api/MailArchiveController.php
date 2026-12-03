@@ -97,7 +97,8 @@ class MailArchiveController extends AbstractController
 
         $headers = [];
         foreach ($emlMessage->getAllHeaders() as $header) {
-            $headers[$header->getName()] = $header->getValue();
+            // getValue() of an address header is its first address only: To, Cc and Bcc list all of them.
+            $headers[$header->getName()] = $header instanceof AddressHeader ? $this->formatAddressHeader($header) : $header->getValue();
         }
 
         return new JsonResponse($headers);
@@ -271,6 +272,14 @@ class MailArchiveController extends AbstractController
             'contentType' => $attachment->getContentType(),
             'fileName' => $fileName,
         ]);
+    }
+
+    private function formatAddressHeader(AddressHeader $header): string
+    {
+        return implode(', ', array_map(
+            static fn (AddressPart $part): string => $part->getName() !== '' ? \sprintf('%s <%s>', $part->getName(), $part->getEmail()) : (string) $part->getEmail(),
+            $header->getAddresses(),
+        ));
     }
 
     private function enrichFromEml(string $emlPath, Email $email): void
