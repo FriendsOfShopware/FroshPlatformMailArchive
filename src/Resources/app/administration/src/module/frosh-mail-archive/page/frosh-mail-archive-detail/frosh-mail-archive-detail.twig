@@ -129,11 +129,11 @@
                         <dt>
                             {{ $t('frosh-mail-archive.detail.metadata.mail-template') }}
                         </dt>
-                        <dd v-if="archive.mailTemplateId">
+                        <dd v-if="archive.mailTemplateId && archive.mailTemplate?.mailTemplateType">
                             <router-link
                                 :to="{ name: 'sw.mail.template.detail', params: {id: archive.mailTemplateId}}"
                             >
-                                {{ archive.mailTemplate.mailTemplateType.translated.name }}
+                                {{ archive.mailTemplate.mailTemplateType.translated?.name ?? archive.mailTemplate.mailTemplateType.name }}
                             </router-link>
                         </dd>
                         <dd v-else>-</dd>
@@ -176,7 +176,7 @@
             >
                 <template #grid>
                     <sw-card-section
-                        v-if="archive.transportState === 'pending' || archive.attachments.length === 0"
+                        v-if="archive.transportState === 'pending' || archive.attachments?.length === 0"
                         secondary
                         divider="bottom"
                     >
@@ -186,12 +186,12 @@
                         >
                             {{ $t('frosh-mail-archive.detail.attachments.attachments-incomplete-alert') }}
                         </sw-alert>
-                        <sw-alert v-if="archive.attachments.length === 0">
+                        <sw-alert v-if="archive.attachments?.length === 0">
                             {{ $t('frosh-mail-archive.detail.attachments.no-attachments-alert') }}
                         </sw-alert>
                     </sw-card-section>
                     <sw-data-grid
-                        v-if="archive.attachments.length > 0"
+                        v-if="archive.attachments?.length > 0"
                         :showSelection="false"
                         :dataSource="archive.attachments"
                         :columns="attachmentsColumns"

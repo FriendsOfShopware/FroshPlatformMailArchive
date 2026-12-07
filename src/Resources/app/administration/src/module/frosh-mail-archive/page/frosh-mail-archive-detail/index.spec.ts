@@ -207,6 +207,22 @@ describe('mail detail header loading', () => {
         expect(wrapper.text()).toContain('Administration · Anna Admin');
     });
 
+    it('opens a mail whose template and attachments the user may not read', async () => {
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            { mailTemplateId: 'template', attachments: undefined }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        expect((wrapper.vm as any).archive?.id).toBe('first');
+        const row = wrapper
+            .findAll('dl')
+            .find((entry) => entry.text().includes('Email template'));
+        expect(row?.find('dd').text()).toBe('-');
+    });
+
     it('shows a dash as trigger of mails archived before it was stored', async () => {
         const wrapper = await mountDetail(vi.fn().mockResolvedValue({}));
         wrappers.push(wrapper);
