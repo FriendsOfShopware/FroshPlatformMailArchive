@@ -9,6 +9,8 @@ use Frosh\MailArchive\Content\MailArchive\MailArchiveEntity;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveException;
 use Frosh\MailArchive\Controller\Api\MailArchiveController;
 use Frosh\MailArchive\Services\EmlFileManager;
+use Frosh\MailArchive\Services\FlowMailReplayerInterface;
+use Frosh\MailArchive\Services\MailSender;
 use Frosh\MailArchive\Services\PreviewImageSourceProvider;
 use Frosh\MailArchive\Services\ResendRecipientOverride;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -154,6 +156,7 @@ class MailArchiveControllerTest extends TestCase
                 'https://cdn.example/media',
                 'https://shop.example',
             ),
+            $this->createStub(FlowMailReplayerInterface::class),
         );
 
         $response = $controller->previewImageSources(Context::createDefaultContext());
@@ -177,6 +180,7 @@ class MailArchiveControllerTest extends TestCase
             $fileManager,
             new ResendRecipientOverride(),
             new PreviewImageSourceProvider(new StaticEntityRepository([]), '', ''),
+            $this->createStub(FlowMailReplayerInterface::class),
         );
     }
 
@@ -201,7 +205,7 @@ class MailArchiveControllerTest extends TestCase
             'Archived content',
             '--parts--',
         ]), false);
-        $fileManager = $this->createMock(EmlFileManager::class);
+        $fileManager = $this->createStub(EmlFileManager::class);
         $fileManager->method('getEmlAsMessage')->willReturn($message);
         $sender = $this->createMock(AbstractMailSender::class);
         $sentEmail = null;
@@ -221,6 +225,7 @@ class MailArchiveControllerTest extends TestCase
             $fileManager,
             new ResendRecipientOverride(),
             new PreviewImageSourceProvider(new StaticEntityRepository([]), '', ''),
+            $this->createStub(FlowMailReplayerInterface::class),
         );
 
         $controller->resend($request, Context::createDefaultContext());
@@ -231,6 +236,188 @@ class MailArchiveControllerTest extends TestCase
         static::assertSame('2026-10-17T10:00:00+02:00', $sentEmail->getDate()?->format(\DATE_ATOM));
         static::assertFalse($sentEmail->getHeaders()->has('Content-Type'));
         static::assertStringContainsString('Archived content', $sentEmail->getTextBody() ?? '');
+    }
+
+    public function testResendPassesTheLinkedRecordsOfTheSourceMail(): void
+    {
+        $archive = new MailArchiveEntity();
+        $archive->setId('018f8dd0865b7f37a99b37e811b91a09');
+        $archive->setEmlPath('mails/archive.eml.gz');
+        $archive->setCustomerId('018f8dd0865b7f37a99b37e811b91a01');
+        $archive->setOrderId('018f8dd0865b7f37a99b37e811b91a02');
+        $archive->setFlowId('018f8dd0865b7f37a99b37e811b91a03');
+        $archive->setMailTemplateId('018f8dd0865b7f37a99b37e811b91a04');
+        $archive->setSalesChannelId('018f8dd0865b7f37a99b37e811b91a05');
+        $message = (new MailMimeParser())->parse(implode("\r\n", [
+            'From: sender@example.com',
+            'To: recipient@example.com',
+            'Subject: Archived mail',
+            'Content-Type: text/plain; charset=UTF-8',
+            '',
+            'Archived content',
+        ]), false);
+        $fileManager = $this->createStub(EmlFileManager::class);
+        $fileManager->method('getEmlAsMessage')->willReturn($message);
+        $sender = $this->createMock(AbstractMailSender::class);
+        $sentEmail = null;
+        $sender->expects($this->once())->method('send')->willReturnCallback(
+            static function (Email $email) use (&$sentEmail): void {
+                $sentEmail = $email;
+            },
+        );
+        $request = new Request([], ['mailId' => $archive->getId()]);
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+        $controller = new MailArchiveController(
+            new StaticEntityRepository([new EntityCollection([$archive])]),
+            new StaticEntityRepository([]),
+            $sender,
+            $requestStack,
+            $fileManager,
+            new ResendRecipientOverride(),
+            new PreviewImageSourceProvider(new StaticEntityRepository([]), '', ''),
+            $this->createStub(FlowMailReplayerInterface::class),
+        );
+
+        $controller->resend($request, Context::createDefaultContext());
+
+        static::assertInstanceOf(Email::class, $sentEmail);
+        $headers = $sentEmail->getHeaders();
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a01', $headers->get(MailSender::FROSH_CUSTOMER_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a02', $headers->get(MailSender::FROSH_ORDER_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a03', $headers->get(MailSender::FROSH_FLOW_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a04', $headers->get(MailSender::FROSH_MAIL_TEMPLATE_ID_HEADER)?->getBodyAsString());
+        static::assertSame('018f8dd0865b7f37a99b37e811b91a05', $headers->get(MailSender::FROSH_SALES_CHANNEL_ID_HEADER)?->getBodyAsString());
+    }
+
+    public function testResendRendersAFailedFlowMailAgain(): void
+    {
+        $archive = $this->failedArchive(['version' => 1, 'eventName' => 'checkout.order.placed', 'stored' => [], 'config' => []]);
+        $replayer = $this->createMock(FlowMailReplayerInterface::class);
+        $replayer->expects($this->once())->method('replay')
+            ->with($archive->getFlowReplay(), null);
+        $sender = $this->createMock(AbstractMailSender::class);
+        $sender->expects($this->never())->method('send');
+        $repository = new StaticEntityRepository([new EntityCollection([$archive])]);
+
+        $response = $this->resendController($repository, $sender, $replayer, $request = new Request([], ['mailId' => $archive->getId()]))
+            ->resend($request, Context::createDefaultContext());
+
+        static::assertSame(['success' => true, 'rerendered' => true], json_decode((string) $response->getContent(), true));
+        static::assertSame([['id' => $archive->getId(), 'transportState' => MailSender::TRANSPORT_STATE_RESENT]], $repository->updates[0]);
+    }
+
+    public function testRerenderPassesTheRecipientOverride(): void
+    {
+        $archive = $this->failedArchive(['version' => 1, 'eventName' => 'checkout.order.placed', 'stored' => [], 'config' => []]);
+        $replayer = $this->createMock(FlowMailReplayerInterface::class);
+        $replayer->expects($this->once())->method('replay')
+            ->with($archive->getFlowReplay(), static::callback(static function (?array $recipients): bool {
+                return $recipients !== null && \count($recipients) === 1 && $recipients[0]->getAddress() === 'other@example.com';
+            }));
+        $request = new Request([], ['mailId' => $archive->getId(), 'receiver' => ['Other <other@example.com>']]);
+
+        $this->resendController(new StaticEntityRepository([new EntityCollection([$archive])]), $this->createStub(AbstractMailSender::class), $replayer, $request)
+            ->resend($request, Context::createDefaultContext());
+    }
+
+    /**
+     * @return iterable<string, array{MailArchiveException}>
+     */
+    public static function rerenderErrorProvider(): iterable
+    {
+        yield 'render fails again' => [MailArchiveException::rerenderFailed('Unexpected "}"')];
+        yield 'order was deleted' => [MailArchiveException::rerenderDataGone('order', '018f8dd0865b7f37a99b37e811b91a02')];
+        yield 'flow action sent nothing' => [MailArchiveException::rerenderNotSent()];
+    }
+
+    #[DataProvider('rerenderErrorProvider')]
+    public function testFailedRerenderKeepsTheMailFailedAndReportsTheError(MailArchiveException $error): void
+    {
+        $archive = $this->failedArchive(['version' => 1, 'eventName' => 'checkout.order.placed', 'stored' => [], 'config' => []]);
+        $replayer = $this->createStub(FlowMailReplayerInterface::class);
+        $replayer->method('replay')->willThrowException($error);
+        $repository = new StaticEntityRepository([new EntityCollection([$archive])]);
+        $request = new Request([], ['mailId' => $archive->getId()]);
+
+        try {
+            $this->resendController($repository, $this->createStub(AbstractMailSender::class), $replayer, $request)
+                ->resend($request, Context::createDefaultContext());
+            static::fail('The error of the re-render must reach the administration');
+        } catch (MailArchiveException $e) {
+            static::assertSame($error->getErrorCode(), $e->getErrorCode());
+        }
+
+        static::assertSame([], $repository->updates, 'a failed re-render must not mark the source mail as resent');
+    }
+
+    public function testMailWithoutEmlBodyAndReplayCannotBeResent(): void
+    {
+        $archive = $this->failedArchive(null);
+        $replayer = $this->createMock(FlowMailReplayerInterface::class);
+        $replayer->expects($this->never())->method('replay');
+        $sender = $this->createMock(AbstractMailSender::class);
+        $sender->expects($this->never())->method('send');
+        $request = new Request([], ['mailId' => $archive->getId()]);
+
+        $this->expectExceptionObject(MailArchiveException::notResendable());
+
+        $this->resendController(new StaticEntityRepository([new EntityCollection([$archive])]), $sender, $replayer, $request)
+            ->resend($request, Context::createDefaultContext());
+    }
+
+    public function testLegacyMailWithoutEmlIsStillResentFromTheStoredBody(): void
+    {
+        $archive = $this->failedArchive(null);
+        $archive->setTransportState(MailSender::TRANSPORT_STATE_SENT);
+        $archive->setHtmlText('<p>Stored body</p>');
+        $archive->setPlainText('Stored body');
+        $replayer = $this->createMock(FlowMailReplayerInterface::class);
+        $replayer->expects($this->never())->method('replay');
+        $sender = $this->createMock(AbstractMailSender::class);
+        $sender->expects($this->once())->method('send');
+        $request = new Request([], ['mailId' => $archive->getId()]);
+
+        $this->resendController(new StaticEntityRepository([new EntityCollection([$archive])]), $sender, $replayer, $request)
+            ->resend($request, Context::createDefaultContext());
+    }
+
+    /**
+     * @param array<string, mixed>|null $flowReplay
+     */
+    private function failedArchive(?array $flowReplay): MailArchiveEntity
+    {
+        $archive = new MailArchiveEntity();
+        $archive->setId('018f8dd0865b7f37a99b37e811b91a09');
+        $archive->setSender(['shop@example.com' => 'Shop']);
+        $archive->setReceiver(['customer@example.com' => 'Customer']);
+        $archive->setSubject('Order confirmation');
+        $archive->setTransportState(MailSender::TRANSPORT_STATE_FAILED);
+        $archive->setErrorMessage('Could not render Mail-Content (text/html) with error message: Unexpected "}"');
+        $archive->setFlowReplay($flowReplay);
+
+        return $archive;
+    }
+
+    private function resendController(
+        StaticEntityRepository $repository,
+        AbstractMailSender $sender,
+        FlowMailReplayerInterface $replayer,
+        Request $request,
+    ): MailArchiveController {
+        $requestStack = new RequestStack();
+        $requestStack->push($request);
+
+        return new MailArchiveController(
+            $repository,
+            new StaticEntityRepository([]),
+            $sender,
+            $requestStack,
+            $this->createStub(EmlFileManager::class),
+            new ResendRecipientOverride(),
+            new PreviewImageSourceProvider(new StaticEntityRepository([]), '', ''),
+            $replayer,
+        );
     }
 
     /**

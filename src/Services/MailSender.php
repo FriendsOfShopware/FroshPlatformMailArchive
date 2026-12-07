@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Frosh\MailArchive\Services;
 
 use Frosh\MailArchive\Content\MailArchive\MailArchiveEntity;
-use Frosh\MailArchive\Content\MailArchive\MailArchiveException;
 use Shopware\Core\Checkout\Customer\CustomerCollection;
 use Shopware\Core\Content\Mail\Service\AbstractMailSender;
 use Shopware\Core\Framework\Api\Context\SystemSource;
@@ -38,6 +37,9 @@ class MailSender extends AbstractMailSender
     public const FROSH_FLOW_ID_HEADER = 'X-Frosh-Flow-ID';
 
     public const FROSH_MAIL_TEMPLATE_ID_HEADER = 'X-Frosh-Mail-Template-ID';
+    public const FROSH_SALES_CHANNEL_ID_HEADER = 'X-Frosh-Sales-Channel-ID';
+
+    private readonly SourceMailResolver $sourceMailResolver;
 
     /**
      * @param EntityRepository<EntityCollection<MailArchiveEntity>> $froshMailArchiveRepository
@@ -49,7 +51,9 @@ class MailSender extends AbstractMailSender
         private readonly EntityRepository $froshMailArchiveRepository,
         private readonly EntityRepository $customerRepository,
         private readonly EmlFileManager $emlFileManager,
+        private readonly MailTriggerResolver $triggerResolver,
     ) {
+        $this->sourceMailResolver = new SourceMailResolver($requestStack, $froshMailArchiveRepository);
     }
 
     public function send(Email $email, ?Envelope $envelope = null): void
@@ -79,22 +83,28 @@ class MailSender extends AbstractMailSender
         $emlPath = $this->emlFileManager->writeFile($id, $message->toString());
 
         $context = new Context(new SystemSource());
+        $trigger = $this->triggerResolver->resolve();
         $this->froshMailArchiveRepository->create([
             [
                 'id' => $id,
                 'sender' => [$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()],
                 'receiver' => $this->convertAddress($message->getTo()),
+                'cc' => $this->convertAddress($message->getCc()),
+                'bcc' => $this->convertAddress($message->getBcc()),
                 'subject' => $message->getSubject() ?? '',
                 'plainText' => nl2br((string) $message->getTextBody()),
                 'htmlText' => $message->getHtmlBody(),
                 'emlPath' => $emlPath,
-                'salesChannelId' => $this->getCurrentSalesChannelId(),
+                'salesChannelId' => $metadata['salesChannelId'] ?? $this->getCurrentSalesChannelId(),
                 'customerId' => $metadata['customerId'] ?? $this->getCustomerIdByMail($message->getTo()),
-                'sourceMailId' => $this->getSourceMailId($context),
+                'sourceMailId' => $this->sourceMailResolver->resolve($context),
                 'transportState' => self::TRANSPORT_STATE_PENDING,
                 'orderId' => $metadata['orderId'],
                 'flowId' => $metadata['flowId'],
                 'mailTemplateId' => $metadata['mailTemplateId'],
+                'triggerType' => $trigger['type'],
+                'triggerDetail' => $trigger['detail'],
+                'triggerUserId' => $trigger['userId'],
             ],
         ], $context);
     }
@@ -111,31 +121,6 @@ class MailSender extends AbstractMailSender
         }
 
         return $salesChannelId;
-    }
-
-    private function getSourceMailId(Context $context): ?string
-    {
-        $request = $this->requestStack->getMainRequest();
-        if (!$request instanceof Request) {
-            return null;
-        }
-
-        $route = $request->attributes->get('_route');
-        if ($route !== 'api.action.frosh-mail-archive.resend-mail') {
-            return null;
-        }
-
-        $sourceMailId = $request->request->get('mailId');
-
-        if (!\is_string($sourceMailId)) {
-            throw MailArchiveException::parameterMissing('mailId in request');
-        }
-
-        /** @var MailArchiveEntity|null $sourceMail */
-        $sourceMail = $this->froshMailArchiveRepository->search(new Criteria([$sourceMailId]), $context)->getEntities()->first();
-
-        // In case the source Mail is a resend, we want to save the original source mail id
-        return $sourceMail?->getSourceMailId() ?? $sourceMailId;
     }
 
     /**
@@ -188,7 +173,11 @@ class MailSender extends AbstractMailSender
         $mailTemplateIdHeader = $email->getHeaders()->get(self::FROSH_MAIL_TEMPLATE_ID_HEADER);
         $email->getHeaders()->remove(self::FROSH_MAIL_TEMPLATE_ID_HEADER);
 
+        $salesChannelIdHeader = $email->getHeaders()->get(self::FROSH_SALES_CHANNEL_ID_HEADER);
+        $email->getHeaders()->remove(self::FROSH_SALES_CHANNEL_ID_HEADER);
+
         return [
+            'salesChannelId' => $salesChannelIdHeader?->getBodyAsString() ?: null,
             'customerId' => $customerIdHeader?->getBodyAsString() ?: null,
             'orderId' => $orderIdHeader?->getBodyAsString() ?: null,
             'flowId' => $flowIdHeader?->getBodyAsString() ?: null,

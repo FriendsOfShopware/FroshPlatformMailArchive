@@ -9,6 +9,7 @@ use Frosh\MailArchive\Content\MailArchive\MailArchiveAttachmentEntity;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveEntity;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveException;
 use Frosh\MailArchive\Services\EmlFileManager;
+use Frosh\MailArchive\Services\FlowMailReplayerInterface;
 use Frosh\MailArchive\Services\MailSender;
 use Frosh\MailArchive\Services\PreviewImageSourceProvider;
 use Frosh\MailArchive\Services\ResendRecipientOverride;
@@ -50,6 +51,7 @@ class MailArchiveController extends AbstractController
         private readonly EmlFileManager $emlFileManager,
         private readonly ResendRecipientOverride $resendRecipientOverride,
         private readonly PreviewImageSourceProvider $previewImageSourceProvider,
+        private readonly FlowMailReplayerInterface $flowMailReplayer,
     ) {
     }
 
@@ -130,9 +132,32 @@ class MailArchiveController extends AbstractController
 
         $mainRequest->attributes->set(PlatformRequest::ATTRIBUTE_SALES_CHANNEL_ID, $mailArchive->getSalesChannelId());
 
-        $email = new Email();
+        $receiver = $request->request->all()['receiver'] ?? null;
+        $receiverAddresses = $receiver !== null ? $this->createReceiverAddresses($receiver) : null;
+
         $emlPath = $mailArchive->getEmlPath();
         $isEml = $emlPath !== '' && $emlPath !== '0' && \is_string($emlPath);
+
+        if (!$isEml) {
+            // A mail that failed before it was sent has no EML and no body. A flow mail is rendered again;
+            // the new mail lands in the same send history because this route carries the mailId (SourceMailResolver).
+            $flowReplay = $mailArchive->getFlowReplay();
+            if (\is_array($flowReplay) && $flowReplay !== []) {
+                $this->flowMailReplayer->replay($flowReplay, $receiverAddresses);
+                $this->markResent($mailId, $context);
+
+                return new JsonResponse([
+                    'success' => true,
+                    'rerendered' => true,
+                ]);
+            }
+
+            if (!$this->hasStoredContent($mailArchive)) {
+                throw MailArchiveException::notResendable();
+            }
+        }
+
+        $email = new Email();
 
         if ($isEml) {
             $this->enrichFromEml($emlPath, $email);
@@ -140,20 +165,15 @@ class MailArchiveController extends AbstractController
             $this->enrichFromDatabase($mailArchive, $email);
         }
 
-        $receiver = $request->request->all()['receiver'] ?? null;
+        $this->addLinkedRecordHeaders($mailArchive, $email);
 
-        if ($receiver !== null) {
-            $this->resendRecipientOverride->replace($email, $this->createReceiverAddresses($receiver));
+        if ($receiverAddresses !== null) {
+            $this->resendRecipientOverride->replace($email, $receiverAddresses);
         }
 
         $this->mailSender->send($email);
 
-        $context->scope(Context::SYSTEM_SCOPE, function (Context $systemContext) use ($mailId): void {
-            $this->froshMailArchiveRepository->update([[
-                'id' => $mailId,
-                'transportState' => MailSender::TRANSPORT_STATE_RESENT,
-            ]], $systemContext);
-        });
+        $this->markResent($mailId, $context);
 
         return new JsonResponse([
             'success' => true,
@@ -280,6 +300,47 @@ class MailArchiveController extends AbstractController
             static fn (AddressPart $part): string => $part->getName() !== '' ? \sprintf('%s <%s>', $part->getName(), $part->getEmail()) : (string) $part->getEmail(),
             $header->getAddresses(),
         ));
+    }
+
+    private function markResent(string $mailId, Context $context): void
+    {
+        $context->scope(Context::SYSTEM_SCOPE, function (Context $systemContext) use ($mailId): void {
+            $this->froshMailArchiveRepository->update([[
+                'id' => $mailId,
+                'transportState' => MailSender::TRANSPORT_STATE_RESENT,
+            ]], $systemContext);
+        });
+    }
+
+    /**
+     * Mails archived before the EML file existed are resent from the stored body.
+     */
+    private function hasStoredContent(MailArchiveEntity $mailArchive): bool
+    {
+        return trim((string) $mailArchive->getHtmlText()) !== '' || trim((string) $mailArchive->getPlainText()) !== '';
+    }
+
+    /**
+     * The archive removes these headers before it stores the EML, so a resend would otherwise lose the
+     * links to customer, order, flow, template and sales channel. MailSender reads and removes them again.
+     */
+    private function addLinkedRecordHeaders(MailArchiveEntity $mailArchive, Email $email): void
+    {
+        $headers = [
+            MailSender::FROSH_CUSTOMER_ID_HEADER => $mailArchive->getCustomerId(),
+            MailSender::FROSH_ORDER_ID_HEADER => $mailArchive->getOrderId(),
+            MailSender::FROSH_FLOW_ID_HEADER => $mailArchive->getFlowId(),
+            MailSender::FROSH_MAIL_TEMPLATE_ID_HEADER => $mailArchive->getMailTemplateId(),
+            MailSender::FROSH_SALES_CHANNEL_ID_HEADER => $mailArchive->getSalesChannelId(),
+        ];
+
+        foreach ($headers as $name => $value) {
+            $email->getHeaders()->remove($name);
+
+            if ($value !== null && $value !== '') {
+                $email->getHeaders()->addTextHeader($name, $value);
+            }
+        }
     }
 
     private function enrichFromEml(string $emlPath, Email $email): void

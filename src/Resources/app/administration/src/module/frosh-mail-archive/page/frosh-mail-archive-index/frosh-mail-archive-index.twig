@@ -33,13 +33,16 @@
             @delete-item-failed="onDeleteFailed"
             @delete-items-failed="onDeleteFailed"
         >
-            <template #column-receiver="{ item }">
-                <span v-for="(element, index) in item.receiver">
-                    {{ element }}
-                    &lt;
-                    <a :href="'`mailto:${index}`'">{{ index }}</a>
-                    &gt;
-                </span>
+            <template
+                v-for="column in metadataColumns"
+                :key="column.property"
+                #[`column-${column.property}`]="{ item }"
+            >
+                <frosh-mail-archive-cell
+                    :property="column.property"
+                    :item="item"
+                    :send-histories="sendHistories"
+                />
             </template>
 
             <template #column-createdAt="{ item, column }">
@@ -55,26 +58,30 @@
                         name="regular-exclamation-triangle"
                         color="#f00"
                         class="frosh-mail-archive__data-grid-danger-icon"
-                        v-tooltip="{ message: $tc('frosh-mail-archive.list.columns.transportFailed') }"
+                        v-tooltip="{ message: failedStateTooltip(item), width: 400 }"
                         small
                         deprecated
                     ></sw-icon>
-                    <sw-button
+                    <span
                         v-if="acl.can('frosh_mail_archive:resend')"
-                        square
-                        size="small"
-                        variant="context"
-                        @click="resendMail(item)"
-                        deprecated
+                        v-tooltip="{ message: resendTooltip(item), width: 300 }"
                     >
-                        <sw-icon
-                            name="regular-undo"
-                            class="frosh-mail-archive__data-grid-danger-icon"
-                            v-tooltip="{ message: $tc('frosh-mail-archive.list.actions.resendAction') }"
-                            small
+                        <sw-button
+                            square
+                            size="small"
+                            variant="context"
+                            :disabled="!canResend(item)"
+                            @click="resendMail(item)"
                             deprecated
-                        ></sw-icon>
-                    </sw-button>
+                        >
+                            <sw-icon
+                                name="regular-undo"
+                                class="frosh-mail-archive__data-grid-danger-icon"
+                                small
+                                deprecated
+                            ></sw-icon>
+                        </sw-button>
+                    </span>
                 </template>
             </template>
 
@@ -87,8 +94,10 @@
                 </sw-context-menu-item>
                 <sw-context-menu-item
                     v-if="acl.can('frosh_mail_archive:resend')"
+                    v-tooltip="{ message: resendHint(item), disabled: !resendHint(item), width: 300 }"
                     class="sw-entity-listing__context-menu-show-action"
-                    @click="resendMail(item)"
+                    :disabled="!canResend(item)"
+                    @click="canResend(item) && resendMail(item)"
                 >
                     {{ $t('frosh-mail-archive.list.actions.resendAction') }}
                 </sw-context-menu-item>
@@ -157,6 +166,55 @@
                         </sw-highlight-text>
                     </template>
                 </sw-entity-single-select>
+                <sw-text-field
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.sender')"
+                    v-model:value="filter.sender"
+                    deprecated
+                ></sw-text-field>
+                <sw-text-field
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.cc')"
+                    v-model:value="filter.cc"
+                    deprecated
+                ></sw-text-field>
+                <sw-text-field
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.bcc')"
+                    v-model:value="filter.bcc"
+                    deprecated
+                ></sw-text-field>
+                <sw-entity-single-select
+                    v-model:value="filter.orderId"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.order')"
+                    entity="order"
+                    labelProperty="orderNumber"
+                ></sw-entity-single-select>
+                <sw-entity-single-select
+                    v-model:value="filter.flowId"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.flow')"
+                    entity="flow"
+                ></sw-entity-single-select>
+                <sw-entity-single-select
+                    v-model:value="filter.mailTemplateTypeId"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.mailTemplate')"
+                    entity="mail_template_type"
+                ></sw-entity-single-select>
+                <sw-single-select
+                    v-model:value="filter.attachments"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.attachments')"
+                    :placeholder="$tc('frosh-mail-archive.list.sidebar.filters.allPlaceholder')"
+                    :options="attachmentsOptions"
+                ></sw-single-select>
+                <sw-single-select
+                    v-model:value="filter.sendHistory"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.sendHistory')"
+                    :placeholder="$tc('frosh-mail-archive.list.sidebar.filters.allPlaceholder')"
+                    :options="sendHistoryOptions"
+                ></sw-single-select>
+                <sw-single-select
+                    v-model:value="filter.triggerType"
+                    :label="$tc('frosh-mail-archive.list.sidebar.filters.trigger')"
+                    :placeholder="$tc('frosh-mail-archive.list.sidebar.filters.allPlaceholder')"
+                    :options="triggerTypeOptions"
+                ></sw-single-select>
                 <sw-datepicker
                     v-model:value="filter.dateFrom"
                     dateType="date"
