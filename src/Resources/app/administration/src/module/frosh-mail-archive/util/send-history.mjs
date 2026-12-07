@@ -77,7 +77,13 @@ export function sendHistoryTooltip(
 }
 
 /**
- * Loads every attempt of the given mails in one request and groups them by send history.
+ * Most attempts loaded for one list page. A mail can be resent without limit, so the request is
+ * capped; the newest attempts win, and a history beyond the cap shows only those.
+ */
+export const SEND_HISTORY_LIMIT = 500;
+
+/**
+ * Loads the attempts of the given mails in one request and groups them by send history.
  * Nested associations do not work here: the admin drops a mail from sourceMail.sourceMails
  * when it is part of the list itself. Without mails no request is sent.
  */
@@ -89,13 +95,14 @@ export async function loadSendHistories(repository, mails) {
     }
 
     const { Criteria } = Shopware.Data;
-    const criteria = new Criteria(1, null);
+    const criteria = new Criteria(1, SEND_HISTORY_LIMIT);
     criteria.addFilter(
         Criteria.multi('OR', [
             Criteria.equalsAny('id', ids),
             Criteria.equalsAny('sourceMailId', ids),
         ])
     );
+    criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
     criteria.addIncludes({
         frosh_mail_archive: [
             'id',

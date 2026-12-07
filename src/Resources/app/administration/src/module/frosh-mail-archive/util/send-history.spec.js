@@ -120,7 +120,10 @@ describe('loadSendHistories', () => {
 
         expect(search).toHaveBeenCalledTimes(1);
         const criteria = search.mock.calls[0][0];
-        expect(criteria.limit).toBeNull();
+        expect(criteria.limit).toBe(500);
+        expect(criteria.sortings).toEqual([
+            { field: 'createdAt', order: 'DESC', naturalSorting: false },
+        ]);
         expect(criteria.filters[0].queries).toEqual([
             { type: 'equalsAny', field: 'id', value: 'original|single' },
             {

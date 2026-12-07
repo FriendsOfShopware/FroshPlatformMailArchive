@@ -340,7 +340,7 @@ describe('customer mail archive tab', () => {
 
         expect(search).toHaveBeenCalledTimes(2);
         const criteria = (search.mock.calls[1] as unknown[])[0] as any;
-        expect(criteria.limit).toBeNull();
+        expect(criteria.limit).toBe(500);
         expect(criteria.filters[0].queries).toEqual([
             { type: 'equalsAny', field: 'id', value: 'original|single' },
             {
