@@ -36,6 +36,8 @@ class MailTriggerResolver implements EventSubscriberInterface
     public const TYPE_CLI = 'cli';
     public const TYPE_UNKNOWN = 'unknown';
 
+    private const DETAIL_MAX_LENGTH = 255;
+
     private ?object $workerMessage = null;
 
     private ?string $commandName = null;
@@ -150,6 +152,11 @@ class MailTriggerResolver implements EventSubscriberInterface
      */
     private function result(string $type, ?string $detail = null, ?string $userId = null): array
     {
+        // trigger_detail is VARCHAR(255): a longer value (an integration label may have 500) would make the archive write fail
+        if ($detail !== null) {
+            $detail = mb_substr($detail, 0, self::DETAIL_MAX_LENGTH);
+        }
+
         return ['type' => $type, 'detail' => $detail, 'userId' => $userId];
     }
 }

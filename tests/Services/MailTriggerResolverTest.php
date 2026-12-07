@@ -71,6 +71,14 @@ class MailTriggerResolverTest extends TestCase
         static::assertSame(['type' => 'integration', 'detail' => 'ERP connector', 'userId' => null], $this->resolver->resolve());
     }
 
+    public function testLongIntegrationLabelIsCutToTheColumnLength(): void
+    {
+        $this->integrationLabel = str_repeat('ä', 300);
+        $this->pushRequest('api.order.update', ['api'], new Context(new AdminApiSource(null, self::INTEGRATION_ID)));
+
+        static::assertSame(str_repeat('ä', 255), $this->resolver->resolve()['detail']);
+    }
+
     public function testIntegrationWithoutLabelHasNoDetail(): void
     {
         $this->integrationLabel = null;
