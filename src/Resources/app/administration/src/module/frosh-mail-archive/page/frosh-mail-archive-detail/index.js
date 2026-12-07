@@ -6,6 +6,7 @@ import { createPreviewDataUrl } from './preview-document.mjs';
 import { formatAddresses } from '../../util/format-addresses.mjs';
 import { formatSize } from '../../util/format-size.mjs';
 import { formatTrigger } from '../../util/format-trigger.mjs';
+import { addReadableAssociations } from '../../util/readable-associations.mjs';
 
 Component.register('frosh-mail-archive-detail', {
     template,
@@ -142,12 +143,14 @@ Component.register('frosh-mail-archive-detail', {
             this.archive = null;
 
             const criteria = new Criteria();
-            criteria.addAssociation('attachments');
-            criteria.addAssociation('customer');
-            criteria.addAssociation('order');
-            criteria.addAssociation('flow');
-            criteria.addAssociation('triggerUser');
-            criteria.addAssociation('mailTemplate.mailTemplateType');
+            addReadableAssociations(criteria, this.acl, [
+                'attachments',
+                'customer',
+                'order',
+                'flow',
+                'triggerUser',
+                'mailTemplate.mailTemplateType',
+            ]);
 
             this.repository
                 .get(archiveId, Shopware.Context.api, criteria)

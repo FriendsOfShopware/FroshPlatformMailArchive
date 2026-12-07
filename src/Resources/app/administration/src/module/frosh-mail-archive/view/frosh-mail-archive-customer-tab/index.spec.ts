@@ -19,7 +19,8 @@ function createSearch(total = 0) {
 
 async function mountTab(
     email: string | null,
-    search: ReturnType<typeof vi.fn> = createSearch()
+    search: ReturnType<typeof vi.fn> = createSearch(),
+    can: (privilege: string) => boolean = () => true
 ) {
     const wrapper = await mountShopwareComponent(
         'frosh-mail-archive-customer-tab',
@@ -28,6 +29,7 @@ async function mountTab(
             global: {
                 components: { 'frosh-mail-archive-cell': cellComponent },
                 provide: {
+                    acl: { can },
                     froshMailArchiveService: {},
                     repositoryFactory: { create: () => ({ search }) },
                 },
@@ -285,6 +287,37 @@ describe('customer mail archive tab', () => {
                 (association) => association.association === 'mailTemplate'
             )?.criteria.associations[0].association
         ).toBe('mailTemplateType');
+    });
+
+    it('leaves out the records the user may not read', async () => {
+        const { search } = await mountTab(
+            'a@b.de',
+            createSearch(),
+            (privilege) => !['user:read', 'order:read'].includes(privilege)
+        );
+
+        expect(
+            lastCriteria(search)
+                .associations.map((association) => association.association)
+                .sort()
+        ).toEqual(['attachments', 'flow', 'mailTemplate', 'salesChannel']);
+    });
+
+    it('shows the mails without resend markers when the send history fails', async () => {
+        const mails = Object.assign([{ id: 'single', sourceMailId: null }], {
+            total: 1,
+        });
+        const search = vi
+            .fn()
+            .mockResolvedValueOnce(mails)
+            .mockRejectedValue(new Error('history'));
+        const { wrapper } = await mountTab('a@b.de', search);
+
+        expect(search).toHaveBeenCalledTimes(2);
+        expect((wrapper.vm as any).mails).toStrictEqual(mails);
+        expect((wrapper.vm as any).loadFailed).toBe(false);
+        expect((wrapper.vm as any).isLoading).toBe(false);
+        expect((wrapper.vm as any).sendHistories).toEqual({});
     });
 
     it('loads the send history of the listed mails in one extra request', async () => {

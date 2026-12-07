@@ -188,6 +188,7 @@ describe('mail archive list loading', () => {
             limit: 25,
             term: null,
             filter: {},
+            acl: { can: () => true },
             mailArchiveRepository: { search },
             saveFilters: vi.fn(),
             loadSendHistories: vi.fn(),
@@ -281,6 +282,7 @@ describe('mail archive list loading', () => {
             limit: 25,
             term: null,
             filter: { ...filter },
+            acl: { can: () => true },
             mailArchiveRepository: { search },
             saveFilters: vi.fn(),
             loadSendHistories: vi.fn(),
@@ -404,6 +406,73 @@ describe('mail archive list loading', () => {
         expect(await filtersFor({ triggerType: 'scheduled_task' })).toEqual([
             { type: 'equals', field: 'triggerType', value: 'scheduled_task' },
         ]);
+    });
+});
+
+describe('mail archive list without read rights for linked records', () => {
+    function listPage(search, extra = {}) {
+        return {
+            page: 1,
+            limit: 25,
+            term: null,
+            filter: {},
+            isLoading: true,
+            items: null,
+            total: 0,
+            sendHistories: { stale: {} },
+            acl: { can: () => true },
+            mailArchiveRepository: { search },
+            saveFilters: vi.fn(),
+            loadSendHistories: vi.fn(),
+            ...extra,
+        };
+    }
+
+    it('leaves out the linked records the user may not read', async () => {
+        const search = vi
+            .fn()
+            .mockResolvedValue(Object.assign([], { total: 0 }));
+        const page = listPage(search, {
+            acl: {
+                can: (privilege: string) =>
+                    ![
+                        'user:read',
+                        'customer:read',
+                        'mail_template_type:read',
+                    ].includes(privilege),
+            },
+        });
+
+        await methods.getList.call(page);
+
+        const associations = search.mock.calls[0][0].associations;
+        expect(
+            associations.map((association) => association.association).sort()
+        ).toEqual(['attachments', 'flow', 'order', 'salesChannel']);
+    });
+
+    it('shows the mails and stops loading when the send history fails', async () => {
+        const mails = Object.assign([{ id: 'a' }], { total: 1 });
+        const search = vi.fn().mockResolvedValue(mails);
+        const page = listPage(search, {
+            loadSendHistories: vi.fn().mockRejectedValue(new Error('history')),
+        });
+
+        await methods.getList.call(page);
+
+        expect(page.items).toBe(mails);
+        expect(page.total).toBe(1);
+        expect(page.isLoading).toBe(false);
+        expect(page.sendHistories).toEqual({});
+    });
+
+    it('stops loading when the search itself fails', async () => {
+        const search = vi.fn().mockRejectedValue(new Error('search'));
+        const page = listPage(search);
+
+        await expect(methods.getList.call(page)).rejects.toThrow('search');
+
+        expect(page.isLoading).toBe(false);
     });
 });
 

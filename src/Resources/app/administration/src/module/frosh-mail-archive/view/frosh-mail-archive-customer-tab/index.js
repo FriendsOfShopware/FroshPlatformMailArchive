@@ -7,12 +7,13 @@ import {
     METADATA_PROPERTIES,
 } from '../../util/archive-columns.mjs';
 import { loadSendHistories } from '../../util/send-history.mjs';
+import { addReadableAssociations } from '../../util/readable-associations.mjs';
 import '../../component/frosh-mail-archive-cell';
 
 Component.register('frosh-mail-archive-customer-tab', {
     template,
 
-    inject: ['repositoryFactory'],
+    inject: ['acl', 'repositoryFactory'],
 
     props: {
         customer: {
@@ -64,12 +65,14 @@ Component.register('frosh-mail-archive-customer-tab', {
             }
 
             criteria.addFilter(Criteria.multi('OR', customerFilters));
-            criteria.addAssociation('salesChannel');
-            criteria.addAssociation('order');
-            criteria.addAssociation('flow');
-            criteria.addAssociation('mailTemplate.mailTemplateType');
-            criteria.addAssociation('attachments');
-            criteria.addAssociation('triggerUser');
+            addReadableAssociations(criteria, this.acl, [
+                'salesChannel',
+                'order',
+                'flow',
+                'mailTemplate.mailTemplateType',
+                'attachments',
+                'triggerUser',
+            ]);
             criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
 
             return criteria;
@@ -110,11 +113,11 @@ Component.register('frosh-mail-archive-customer-tab', {
                 const mails = await this.mailArchiveRepository.search(
                     this.mailCriteria
                 );
+                this.mails = mails;
                 this.sendHistories = await loadSendHistories(
                     this.mailArchiveRepository,
                     [...mails]
-                );
-                this.mails = mails;
+                ).catch(() => ({}));
             } catch {
                 this.mails = null;
                 this.sendHistories = {};

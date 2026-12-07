@@ -10,6 +10,7 @@ import {
     METADATA_PROPERTIES,
 } from '../../util/archive-columns.mjs';
 import { loadSendHistories } from '../../util/send-history.mjs';
+import { addReadableAssociations } from '../../util/readable-associations.mjs';
 import '../../component/frosh-mail-archive-cell';
 
 const emptyFilter = () => ({
@@ -187,13 +188,15 @@ Component.register('frosh-mail-archive-index', {
 
             const criteria = new Criteria(this.page, this.limit);
             criteria.setTerm(this.term);
-            criteria.addAssociation('customer');
-            criteria.addAssociation('salesChannel');
-            criteria.addAssociation('order');
-            criteria.addAssociation('flow');
-            criteria.addAssociation('mailTemplate.mailTemplateType');
-            criteria.addAssociation('attachments');
-            criteria.addAssociation('triggerUser');
+            addReadableAssociations(criteria, this.acl, [
+                'customer',
+                'salesChannel',
+                'order',
+                'flow',
+                'mailTemplate.mailTemplateType',
+                'attachments',
+                'triggerUser',
+            ]);
 
             if (this.filter.transportState) {
                 criteria.addFilter(
@@ -304,11 +307,20 @@ Component.register('frosh-mail-archive-index', {
             return this.mailArchiveRepository
                 .search(criteria, Shopware.Context.api)
                 .then(async (searchResult) => {
-                    await this.loadSendHistories([...searchResult]);
                     this.items = searchResult;
                     this.total = searchResult.total;
-                    this.isLoading = false;
                     this.saveFilters();
+
+                    // The send history only adds markers to the rows: the mails show even when it fails.
+                    try {
+                        await this.loadSendHistories([...searchResult]);
+                    } catch {
+                        // no markers rather than those of the previous page
+                        this.sendHistories = {};
+                    }
+                })
+                .finally(() => {
+                    this.isLoading = false;
                 });
         },
 
