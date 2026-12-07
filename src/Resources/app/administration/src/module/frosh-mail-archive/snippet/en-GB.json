@@ -8,6 +8,19 @@
             "failed": "failed",
             "unknown": "unknown"
         },
+        "trigger": {
+            "type": {
+                "storefront": "Storefront",
+                "store_api": "Store API",
+                "admin": "Administration",
+                "integration": "API integration",
+                "http": "Webhook/HTTP",
+                "queue": "Queue",
+                "scheduled_task": "Scheduled task",
+                "cli": "Console",
+                "unknown": "unknown"
+            }
+        },
         "list": {
             "actions": {
                 "bulkResendAction": "Resend",
@@ -20,8 +33,19 @@
                 "sentDate": "Sent date",
                 "subject": "Subject",
                 "receiver": "Recipients",
+                "sender": "Sender",
+                "cc": "CC",
+                "bcc": "BCC",
+                "customer": "Customer",
+                "salesChannel": "Sales Channel",
+                "order": "Order",
+                "flow": "Flow",
+                "mailTemplate": "Email template",
                 "transportState": "State",
-                "transportFailed": "Mail delivery failed."
+                "transportFailed": "Mail delivery failed.",
+                "attachments": "Attachments",
+                "sendHistory": "Send history",
+                "trigger": "Triggered by"
             },
             "sidebar": {
                 "refresh": "Refresh",
@@ -34,8 +58,26 @@
                     "transportStatePlaceholder": "Select state",
                     "dateFrom": "Sent date from",
                     "dateTo": "Sent date to",
-                    "resetFilter": "Reset filter"
+                    "resetFilter": "Reset filter",
+                    "sender": "Sender",
+                    "cc": "CC",
+                    "bcc": "BCC",
+                    "order": "Order",
+                    "flow": "Flow",
+                    "mailTemplate": "Mail template",
+                    "attachments": "Attachments",
+                    "attachmentsWith": "with attachments",
+                    "attachmentsWithout": "without attachments",
+                    "sendHistory": "Send history",
+                    "sendHistoryMultiple": "several attempts",
+                    "sendHistorySingle": "one attempt",
+                    "allPlaceholder": "All",
+                    "trigger": "Triggered by"
                 }
+            },
+            "sendHistory": {
+                "attempt": "Attempt {position} of {total}",
+                "failed": "{count} failed"
             }
         },
         "detail": {
@@ -56,7 +98,8 @@
                 "customer": "Customer",
                 "order": "Order",
                 "flow": "Flow",
-                "mail-template": "Email template"
+                "mail-template": "Email template",
+                "trigger": "Triggered by"
             },
             "content": {
                 "title": "Content"

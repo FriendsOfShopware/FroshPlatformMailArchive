@@ -2,11 +2,18 @@ import template from './frosh-mail-archive-customer-tab.html.twig';
 
 const { Component } = Shopware;
 const { Criteria } = Shopware.Data;
+import {
+    archiveColumns,
+    METADATA_PROPERTIES,
+} from '../../util/archive-columns.mjs';
+import { loadSendHistories } from '../../util/send-history.mjs';
+import { addReadableAssociations } from '../../util/readable-associations.mjs';
+import '../../component/frosh-mail-archive-cell';
 
 Component.register('frosh-mail-archive-customer-tab', {
     template,
 
-    inject: ['repositoryFactory'],
+    inject: ['acl', 'repositoryFactory'],
 
     props: {
         customer: {
@@ -22,6 +29,7 @@ Component.register('frosh-mail-archive-customer-tab', {
             loadFailed: false,
             page: 1,
             limit: 10,
+            sendHistories: {},
         };
     },
 
@@ -30,30 +38,15 @@ Component.register('frosh-mail-archive-customer-tab', {
             return this.repositoryFactory.create('frosh_mail_archive');
         },
 
+        // Same columns as the main list; the customer is always the one of this tab
         columns() {
-            return [
-                {
-                    property: 'createdAt',
-                    dataIndex: 'createdAt',
-                    sortable: false,
-                    label: 'frosh-mail-archive.list.columns.sentDate',
-                    primary: true,
-                    routerLink: 'frosh.mail.archive.detail',
-                },
-                {
-                    property: 'subject',
-                    dataIndex: 'subject',
-                    sortable: false,
-                    label: 'frosh-mail-archive.list.columns.subject',
-                    routerLink: 'frosh.mail.archive.detail',
-                },
-                {
-                    property: 'transportState',
-                    dataIndex: 'transportState',
-                    sortable: false,
-                    label: 'frosh-mail-archive.list.columns.transportState',
-                },
-            ];
+            return archiveColumns({ exclude: ['customer'], sortable: false });
+        },
+
+        metadataColumns() {
+            return this.columns.filter((column) =>
+                METADATA_PROPERTIES.includes(column.property)
+            );
         },
 
         mailCriteria() {
@@ -72,6 +65,14 @@ Component.register('frosh-mail-archive-customer-tab', {
             }
 
             criteria.addFilter(Criteria.multi('OR', customerFilters));
+            addReadableAssociations(criteria, this.acl, [
+                'salesChannel',
+                'order',
+                'flow',
+                'mailTemplate.mailTemplateType',
+                'attachments',
+                'triggerUser',
+            ]);
             criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
 
             return criteria;
@@ -109,11 +110,17 @@ Component.register('frosh-mail-archive-customer-tab', {
             this.loadFailed = false;
 
             try {
-                this.mails = await this.mailArchiveRepository.search(
+                const mails = await this.mailArchiveRepository.search(
                     this.mailCriteria
                 );
+                this.mails = mails;
+                this.sendHistories = await loadSendHistories(
+                    this.mailArchiveRepository,
+                    [...mails]
+                ).catch(() => ({}));
             } catch {
                 this.mails = null;
+                this.sendHistories = {};
                 this.loadFailed = true;
             } finally {
                 this.isLoading = false;
