@@ -25,7 +25,10 @@ async function mountTab(
                     repositoryFactory: { create: () => ({ search }) },
                 },
                 stubs: {
-                    'sw-card': { template: '<div><slot /></div>' },
+                    'sw-card': {
+                        template: '<div><slot /><slot name="grid" /></div>',
+                    },
+                    'sw-card-section': { template: '<div><slot /></div>' },
                     'sw-button': {
                         emits: ['click'],
                         template:
