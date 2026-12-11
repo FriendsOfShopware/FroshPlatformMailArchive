@@ -1,16 +1,16 @@
-{% block frosh_mail_archive_customer_tab %}
+{% block frosh_mail_archive_tab_base %}
 <sw-card
-    class="frosh-mail-archive-customer-tab"
-    :title="$tc('frosh-mail-archive.customerTab.title')"
+    :class="positionIdentifier"
+    :title="$tc('frosh-mail-archive.relatedMails.title')"
     :is-loading="isLoading"
-    position-identifier="frosh-mail-archive-customer-tab"
+    :position-identifier="positionIdentifier"
 >
     <template #toolbar>
         <sw-button
             size="small"
             :router-link="fullArchiveRoute"
         >
-            {{ $t('frosh-mail-archive.customerTab.openFullArchive') }}
+            {{ $t('frosh-mail-archive.relatedMails.openFullArchive') }}
         </sw-button>
     </template>
 
@@ -20,14 +20,14 @@
                 variant="error"
                 deprecated
             >
-                {{ $t('frosh-mail-archive.customerTab.loadError') }}
+                {{ $t('frosh-mail-archive.relatedMails.loadError') }}
             </sw-alert>
 
             <sw-button
                 size="small"
                 @click="loadMails"
             >
-                {{ $t('frosh-mail-archive.customerTab.retry') }}
+                {{ $t('frosh-mail-archive.relatedMails.retry') }}
             </sw-button>
         </sw-card-section>
 
@@ -61,6 +61,12 @@
                 {{ translateState(item.transportState) }}
             </template>
 
+            <template #column-flow="{ item, column }">
+                <router-link v-if="item.flow" :to="{ name: column.routerLink, params: { id: item.flowId } }">
+                    {{ item.flow.name }}
+                </router-link>
+            </template>
+
             <template #detail-action="{ item }">
                 <sw-context-menu-item :router-link="{ name: 'frosh.mail.archive.detail', params: { id: item.id } }">
                     {{ $t('frosh-mail-archive.list.actions.showAction') }}
@@ -72,7 +78,7 @@
 
         <sw-empty-state
             v-else-if="mails"
-            :title="$tc('frosh-mail-archive.customerTab.empty')"
+            :title="$tc('frosh-mail-archive.relatedMails.empty')"
             :absolute="false"
         />
 
