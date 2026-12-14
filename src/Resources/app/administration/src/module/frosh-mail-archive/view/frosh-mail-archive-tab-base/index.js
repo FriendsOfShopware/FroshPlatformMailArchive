@@ -1,0 +1,137 @@
+import template from './frosh-mail-archive-tab-base.html.twig';
+
+const { Component } = Shopware;
+const { Criteria } = Shopware.Data;
+
+/**
+ * Card that lists the archived mails of one entity, e.g. a customer or an order.
+ *
+ * It is not used on its own. A tab extends it and overrides `positionIdentifier` and `mailFilters`,
+ * and `fullArchiveRoute` if the full archive can be narrowed down.
+ */
+Component.register('frosh-mail-archive-tab-base', {
+    template,
+
+    inject: ['repositoryFactory'],
+
+    data() {
+        return {
+            mails: null,
+            isLoading: false,
+            loadFailed: false,
+            page: 1,
+            limit: 10,
+        };
+    },
+
+    computed: {
+        /** CSS class and position identifier of the card. */
+        positionIdentifier() {
+            return null;
+        },
+
+        /** Criteria filters that select the mails of the entity. */
+        mailFilters() {
+            return [];
+        },
+
+        fullArchiveRoute() {
+            return { name: 'frosh.mail.archive.list' };
+        },
+
+        mailArchiveRepository() {
+            return this.repositoryFactory.create('frosh_mail_archive');
+        },
+
+        columns() {
+            return [
+                {
+                    property: 'createdAt',
+                    dataIndex: 'createdAt',
+                    sortable: false,
+                    label: 'frosh-mail-archive.list.columns.sentDate',
+                    primary: true,
+                    routerLink: 'frosh.mail.archive.detail',
+                },
+                {
+                    property: 'subject',
+                    dataIndex: 'subject',
+                    sortable: false,
+                    label: 'frosh-mail-archive.list.columns.subject',
+                    routerLink: 'frosh.mail.archive.detail',
+                },
+                {
+                    property: 'transportState',
+                    dataIndex: 'transportState',
+                    sortable: false,
+                    label: 'frosh-mail-archive.list.columns.transportState',
+                },
+                {
+                    property: 'flow',
+                    dataIndex: 'flow',
+                    sortable: false,
+                    label: 'frosh-mail-archive.list.columns.flow',
+                    routerLink: 'sw.flow.detail',
+                },
+            ];
+        },
+
+        mailCriteria() {
+            const criteria = new Criteria(this.page, this.limit);
+
+            this.mailFilters.forEach((filter) => criteria.addFilter(filter));
+            criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
+            criteria.addAssociation('flow');
+
+            return criteria;
+        },
+
+        // The filters are rebuilt on every change of the entity, even if they stay the same.
+        // Comparing them as text reloads the mails only when they select something else.
+        mailFilterIdentity() {
+            return JSON.stringify(this.mailFilters);
+        },
+
+        date() {
+            return Shopware.Filter.getByName('date');
+        },
+    },
+
+    watch: {
+        mailFilterIdentity: {
+            immediate: true,
+            handler() {
+                this.page = 1;
+                this.loadMails();
+            },
+        },
+    },
+
+    methods: {
+        async loadMails() {
+            this.isLoading = true;
+            this.loadFailed = false;
+
+            try {
+                this.mails = await this.mailArchiveRepository.search(
+                    this.mailCriteria
+                );
+            } catch {
+                this.mails = null;
+                this.loadFailed = true;
+            } finally {
+                this.isLoading = false;
+            }
+        },
+
+        onPageChange({ page, limit }) {
+            this.page = page;
+            this.limit = limit;
+            this.loadMails();
+        },
+
+        translateState(state) {
+            return this.$t(`frosh-mail-archive.state.${state}`);
+        },
+    },
+});

@@ -2,7 +2,9 @@ import './page/frosh-mail-archive-index/index.js';
 import './page/frosh-mail-archive-detail/index.js';
 import './component/frosh-mail-resend-history/index.js';
 import './view/frosh-mail-archive-customer-tab/index.js';
+import './view/frosh-mail-archive-order-tab/index.js';
 import './extension/sw-customer-detail/index.js';
+import './extension/sw-order-detail/index.js';
 import './acl/index.js';
 
 Shopware.Module.register('frosh-mail-archive', {
@@ -50,6 +52,19 @@ Shopware.Module.register('frosh-mail-archive', {
                 },
             });
         }
+
+        if (currentRoute.name === 'sw.order.detail') {
+            currentRoute.children.push({
+                name: 'sw.order.detail.mailArchive',
+                component: 'frosh-mail-archive-order-tab',
+                path: '/sw/order/detail/:id/mailArchive',
+                meta: {
+                    parentPath: 'sw.order.index',
+                    privilege: 'frosh_mail_archive:read',
+                },
+            });
+        }
+
         next(currentRoute);
     },
 

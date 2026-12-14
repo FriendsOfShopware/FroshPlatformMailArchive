@@ -21,7 +21,8 @@
                 "subject": "Subject",
                 "receiver": "Recipients",
                 "transportState": "State",
-                "transportFailed": "Mail delivery failed."
+                "transportFailed": "Mail delivery failed.",
+                "flow": "Flow"
             },
             "sidebar": {
                 "refresh": "Refresh",
@@ -102,6 +103,14 @@
             "title": "Mail archive",
             "openFullArchive": "Open full mail archive",
             "empty": "No archived e-mails for this customer",
+            "loadError": "The mail archive could not be loaded.",
+            "retry": "Try again"
+        },
+        "relatedMails": {
+            "tab": "Mail archive",
+            "title": "Mail archive",
+            "openFullArchive": "Open full mail archive",
+            "empty": "No archived e-mails",
             "loadError": "The mail archive could not be loaded.",
             "retry": "Try again"
         }

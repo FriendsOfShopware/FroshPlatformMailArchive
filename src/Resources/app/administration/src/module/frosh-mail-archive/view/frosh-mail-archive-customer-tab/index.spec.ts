@@ -6,7 +6,7 @@ import {
 import enGB from '../../snippet/en-GB.json';
 import './index';
 
-const customerTab = enGB['frosh-mail-archive'].customerTab;
+const snippets = enGB['frosh-mail-archive'].relatedMails;
 
 function createSearch(total = 0) {
     return vi.fn(async () => ({ total, length: total }));
@@ -14,7 +14,8 @@ function createSearch(total = 0) {
 
 async function mountTab(
     email: string | null,
-    search: ReturnType<typeof vi.fn> = createSearch()
+    search: ReturnType<typeof vi.fn> = createSearch(),
+    stubs: Record<string, unknown> = {}
 ) {
     const wrapper = await mountShopwareComponent(
         'frosh-mail-archive-customer-tab',
@@ -25,7 +26,10 @@ async function mountTab(
                     repositoryFactory: { create: () => ({ search }) },
                 },
                 stubs: {
-                    'sw-card': { template: '<div><slot /></div>' },
+                    'sw-card': {
+                        template: '<div><slot /><slot name="grid" /></div>',
+                    },
+                    'sw-card-section': { template: '<div><slot /></div>' },
                     'sw-button': {
                         emits: ['click'],
                         template:
@@ -40,6 +44,7 @@ async function mountTab(
                     'sw-empty-state': true,
                     'sw-context-menu-item': true,
                     'router-link': true,
+                    ...stubs,
                 },
             },
         }
@@ -55,6 +60,7 @@ function lastCriteria(search: ReturnType<typeof vi.fn>) {
         limit: number;
         filters: unknown[];
         sortings: unknown[];
+        associations: { association: string }[];
     };
 }
 
@@ -132,6 +138,66 @@ describe('customer mail archive tab', () => {
         ).toBe(true);
     });
 
+    it('loads the flow that sent each mail', async () => {
+        const { search } = await mountTab('a@b.de');
+
+        expect(
+            lastCriteria(search).associations.map(
+                ({ association }) => association
+            )
+        ).toEqual(['flow']);
+    });
+
+    it('links the flow that sent a mail and leaves the cell empty for mails without one', async () => {
+        const mails = Object.assign(
+            [
+                {
+                    id: 'sent-by-flow',
+                    flowId: 'flow',
+                    flow: { name: 'Order placed' },
+                },
+                { id: 'sent-manually', flowId: null, flow: null },
+            ],
+            { total: 2 }
+        );
+        const { wrapper } = await mountTab(
+            'a@b.de',
+            vi.fn(async () => mails),
+            {
+                'sw-entity-listing': {
+                    props: ['items', 'columns'],
+                    template: `
+                        <div>
+                            <div v-for="item in items" :key="item.id" class="flow-cell">
+                                <slot
+                                    name="column-flow"
+                                    :item="item"
+                                    :column="columns.find((column) => column.property === 'flow')"
+                                />
+                            </div>
+                        </div>`,
+                },
+                'router-link': {
+                    name: 'router-link',
+                    props: ['to'],
+                    template: '<a><slot /></a>',
+                },
+            }
+        );
+
+        const [sentByFlow, sentManually] = wrapper.findAll('.flow-cell');
+        const link = sentByFlow.findComponent({ name: 'router-link' });
+        expect(link.text()).toBe('Order placed');
+        expect(link.props('to')).toEqual({
+            name: 'sw.flow.detail',
+            params: { id: 'flow' },
+        });
+        expect(sentManually.text()).toBe('');
+        expect(
+            sentManually.findComponent({ name: 'router-link' }).exists()
+        ).toBe(false);
+    });
+
     it('starts at the first page again when the customer email changes', async () => {
         const { wrapper, search } = await mountTab('a@b.de');
         (wrapper.vm as any).onPageChange({ page: 3, limit: 10 });
@@ -173,8 +239,8 @@ describe('customer mail archive tab', () => {
         const search = vi.fn().mockRejectedValue(new Error('offline'));
         const { wrapper } = await mountTab('a@b.de', search);
 
-        expect(wrapper.text()).toContain(customerTab.loadError);
-        expect(wrapper.text()).toContain(customerTab.retry);
+        expect(wrapper.text()).toContain(snippets.loadError);
+        expect(wrapper.text()).toContain(snippets.retry);
     });
 
     it('drops the previous results and shows the error when a later search fails', async () => {
@@ -193,7 +259,7 @@ describe('customer mail archive tab', () => {
         expect(
             wrapper.findComponent({ name: 'sw-entity-listing' }).exists()
         ).toBe(false);
-        expect(wrapper.text()).toContain(customerTab.loadError);
+        expect(wrapper.text()).toContain(snippets.loadError);
     });
 
     it('searches again and clears the error when the retry button is clicked', async () => {
@@ -207,6 +273,6 @@ describe('customer mail archive tab', () => {
         await flushPromises();
 
         expect(search).toHaveBeenCalledTimes(2);
-        expect(wrapper.text()).not.toContain(customerTab.loadError);
+        expect(wrapper.text()).not.toContain(snippets.loadError);
     });
 });
