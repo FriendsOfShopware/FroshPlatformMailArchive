@@ -151,7 +151,30 @@ describe('order mail archive tab', () => {
             ({ association }) => association
         );
         expect(associations).not.toContain('order');
+        expect(associations).toContain('customer');
         expect(associations).toContain('flow');
+    });
+
+    it('keeps the mails of the newer order when the search of the older one answers last', async () => {
+        let answerOlder: (mails: unknown) => void = () => {};
+        const newerMails = Object.assign([{ id: 'newer' }], { total: 1 });
+        const search = vi
+            .fn()
+            .mockImplementationOnce(
+                () => new Promise((resolve) => (answerOlder = resolve))
+            )
+            .mockResolvedValue(newerMails);
+        const { wrapper } = await mountTab(search);
+
+        await wrapper.setProps({ orderId: 'other' });
+        await flushPromises();
+        answerOlder(Object.assign([{ id: 'older' }], { total: 1 }));
+        await flushPromises();
+
+        expect([...(wrapper.vm as any).mails].map(({ id }) => id)).toEqual([
+            'newer',
+        ]);
+        expect((wrapper.vm as any).isLoading).toBe(false);
     });
 
     it('opens the full archive without narrowing it down', async () => {

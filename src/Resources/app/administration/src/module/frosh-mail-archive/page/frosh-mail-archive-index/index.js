@@ -139,12 +139,26 @@ Component.register('frosh-mail-archive-index', {
     },
 
     methods: {
-        // Loads every attempt of the listed mails in one request
+        // Loads every attempt of the listed mails in one request. A request that was overtaken by a
+        // newer one neither writes its result nor reports its error.
         async loadSendHistories(mails) {
-            this.sendHistories = await loadSendHistories(
-                this.mailArchiveRepository,
-                mails
-            );
+            this.sendHistoryRequest = (this.sendHistoryRequest ?? 0) + 1;
+            const request = this.sendHistoryRequest;
+
+            try {
+                const sendHistories = await loadSendHistories(
+                    this.mailArchiveRepository,
+                    mails
+                );
+
+                if (request === this.sendHistoryRequest) {
+                    this.sendHistories = sendHistories;
+                }
+            } catch (error) {
+                if (request === this.sendHistoryRequest) {
+                    throw error;
+                }
+            }
         },
 
         translateTriggerType(type) {

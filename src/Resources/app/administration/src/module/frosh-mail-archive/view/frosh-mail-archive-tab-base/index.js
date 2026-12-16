@@ -14,6 +14,7 @@ const { Criteria } = Shopware.Data;
  * Records that the columns of the tab show, with the column that needs each of them.
  */
 const COLUMN_ASSOCIATIONS = [
+    ['customer', 'customer'],
     ['salesChannel', 'salesChannel'],
     ['order', 'order'],
     ['flow', 'flow'],
@@ -130,7 +131,12 @@ Component.register('frosh-mail-archive-tab-base', {
     },
 
     methods: {
+        // A load that was overtaken by a newer one (page or entity changed meanwhile) writes nothing.
         async loadMails() {
+            this.loadRequest = (this.loadRequest ?? 0) + 1;
+            const request = this.loadRequest;
+            const isCurrent = () => request === this.loadRequest;
+
             this.isLoading = true;
             this.loadFailed = false;
 
@@ -138,17 +144,28 @@ Component.register('frosh-mail-archive-tab-base', {
                 const mails = await this.mailArchiveRepository.search(
                     this.mailCriteria
                 );
+                if (!isCurrent()) {
+                    return;
+                }
                 this.mails = mails;
-                this.sendHistories = await loadSendHistories(
+
+                const sendHistories = await loadSendHistories(
                     this.mailArchiveRepository,
                     [...mails]
                 ).catch(() => ({}));
+                if (isCurrent()) {
+                    this.sendHistories = sendHistories;
+                }
             } catch {
-                this.mails = null;
-                this.sendHistories = {};
-                this.loadFailed = true;
+                if (isCurrent()) {
+                    this.mails = null;
+                    this.sendHistories = {};
+                    this.loadFailed = true;
+                }
             } finally {
-                this.isLoading = false;
+                if (isCurrent()) {
+                    this.isLoading = false;
+                }
             }
         },
 
