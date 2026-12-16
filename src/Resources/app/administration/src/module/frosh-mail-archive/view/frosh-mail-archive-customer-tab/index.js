@@ -42,6 +42,12 @@ Component.extend(
                 return this.acl.can('order:read');
             },
 
+            emptyStateTitle() {
+                return this.$tc(
+                    'frosh-mail-archive.relatedMails.emptyCustomer'
+                );
+            },
+
             fullArchiveRoute() {
                 return {
                     name: 'frosh.mail.archive.list',

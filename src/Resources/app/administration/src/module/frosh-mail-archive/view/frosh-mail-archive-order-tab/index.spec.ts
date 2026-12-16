@@ -144,7 +144,7 @@ describe('order mail archive tab', () => {
         expect(wrapper.findComponent({ name: 'sw-card' }).props('title')).toBe(
             snippets.title
         );
-        expect(wrapper.text()).toContain(snippets.empty);
+        expect(wrapper.text()).toContain(snippets.emptyOrder);
     });
 
     it('starts at the first page again when another order is opened', async () => {

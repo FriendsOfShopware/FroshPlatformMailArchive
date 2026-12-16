@@ -111,6 +111,8 @@
             "title": "Mail Archiv",
             "openFullArchive": "Gesamtes Mail Archiv öffnen",
             "empty": "Keine archivierten E-Mails",
+            "emptyOrder": "Keine archivierten E-Mails für diese Bestellung",
+            "emptyCustomer": "Keine archivierten E-Mails für diesen Kunden",
             "loadError": "Das Mail Archiv konnte nicht geladen werden.",
             "retry": "Erneut versuchen"
         }
