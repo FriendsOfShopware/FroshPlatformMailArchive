@@ -100,6 +100,11 @@ function customerFilter(email: string) {
             operator: 'OR',
             queries: [
                 { type: 'equals', field: 'customerId', value: 'customer' },
+                {
+                    type: 'equals',
+                    field: 'sourceMail.customerId',
+                    value: 'customer',
+                },
                 { type: 'contains', field: 'receiver', value: email },
             ],
         },
@@ -111,7 +116,7 @@ describe('customer mail archive tab', () => {
         Shopware.Locale.extend('en-GB', enGB);
     });
 
-    it('finds mails by customer id or by the customer email and shows the newest first', async () => {
+    it('finds mails by customer id, by the customer id of the mail they were resent from or by the customer email and shows the newest first', async () => {
         const { search } = await mountTab('a@b.de');
 
         const criteria = lastCriteria(search);
@@ -139,6 +144,11 @@ describe('customer mail archive tab', () => {
                 operator: 'OR',
                 queries: [
                     { type: 'equals', field: 'customerId', value: 'customer' },
+                    {
+                        type: 'equals',
+                        field: 'sourceMail.customerId',
+                        value: 'customer',
+                    },
                 ],
             },
         ]);
@@ -333,6 +343,11 @@ describe('customer mail archive tab', () => {
                 operator: 'OR',
                 queries: [
                     { type: 'equals', field: 'customerId', value: 'other' },
+                    {
+                        type: 'equals',
+                        field: 'sourceMail.customerId',
+                        value: 'other',
+                    },
                     { type: 'contains', field: 'receiver', value: '"a@b.de"' },
                 ],
             },
