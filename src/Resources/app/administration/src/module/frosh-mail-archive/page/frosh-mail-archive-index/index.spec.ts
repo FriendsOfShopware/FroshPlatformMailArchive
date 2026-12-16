@@ -260,6 +260,61 @@ describe('mail archive list loading', () => {
         expect(page.sendHistories.original).toHaveLength(2);
     });
 
+    it('keeps the send history of the newer page when an older request answers last', async () => {
+        let answerOlder: (rows: unknown[]) => void = () => {};
+        const search = vi
+            .fn()
+            .mockImplementationOnce(
+                () => new Promise((resolve) => (answerOlder = resolve))
+            )
+            .mockResolvedValueOnce([
+                { id: 'new', sourceMailId: null },
+                { id: 'new-resend', sourceMailId: 'new' },
+            ]);
+        const page = {
+            sendHistories: {},
+            mailArchiveRepository: { search },
+        };
+
+        const older = methods.loadSendHistories.call(page, [
+            { id: 'old', sourceMailId: null },
+        ]);
+        await methods.loadSendHistories.call(page, [
+            { id: 'new', sourceMailId: null },
+        ]);
+        answerOlder([
+            { id: 'old', sourceMailId: null },
+            { id: 'old-resend', sourceMailId: 'old' },
+        ]);
+        await older;
+
+        expect(Object.keys(page.sendHistories)).toEqual(['new']);
+    });
+
+    it('does not report the error of an overtaken send history request', async () => {
+        let failOlder: (error: Error) => void = () => {};
+        const search = vi
+            .fn()
+            .mockImplementationOnce(
+                () => new Promise((_, reject) => (failOlder = reject))
+            )
+            .mockResolvedValueOnce([]);
+        const page = {
+            sendHistories: {},
+            mailArchiveRepository: { search },
+        };
+
+        const older = methods.loadSendHistories.call(page, [
+            { id: 'old', sourceMailId: null },
+        ]);
+        await methods.loadSendHistories.call(page, [
+            { id: 'new', sourceMailId: null },
+        ]);
+        failOlder(new Error('offline'));
+
+        await expect(older).resolves.toBeUndefined();
+    });
+
     it('does not ask for a send history when the list is empty', async () => {
         const search = vi.fn();
         const page = {
