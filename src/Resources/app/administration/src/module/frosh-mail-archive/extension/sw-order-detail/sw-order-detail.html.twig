@@ -1,0 +1,12 @@
+{% block sw_order_detail_content_tabs_extension %}
+    {% parent() %}
+
+    <sw-tabs-item
+        v-if="showMailArchiveTab"
+        class="frosh-mail-archive-order-tab__tab"
+        :route="mailArchiveRoute"
+        :title="$t('frosh-mail-archive.relatedMails.tab')"
+    >
+        {{ $t('frosh-mail-archive.relatedMails.tab') }}
+    </sw-tabs-item>
+{% endblock %}
