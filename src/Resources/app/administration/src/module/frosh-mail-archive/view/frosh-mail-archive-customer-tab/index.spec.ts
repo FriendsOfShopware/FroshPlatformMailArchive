@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     flushPromises,
     mountShopwareComponent,
+    setAclRoles,
 } from '@friendsofshopware/vitest-shopware-admin-bridge/test-utils';
 import enGB from '../../snippet/en-GB.json';
 import './index';
@@ -146,6 +147,20 @@ describe('customer mail archive tab', () => {
                 ({ association }) => association
             )
         ).toEqual(['flow']);
+    });
+
+    it('leaves out the flow for users who may not read flows', async () => {
+        setAclRoles(['frosh_mail_archive:read']);
+        const { wrapper, search } = await mountTab('a@b.de', createSearch(1));
+
+        expect(lastCriteria(search).associations).toEqual([]);
+        expect(
+            (
+                wrapper
+                    .findComponent({ name: 'sw-entity-listing' })
+                    .props('columns') as { property: string }[]
+            ).map(({ property }) => property)
+        ).toEqual(['createdAt', 'subject', 'transportState']);
     });
 
     it('links the flow that sent a mail and leaves the cell empty for mails without one', async () => {
