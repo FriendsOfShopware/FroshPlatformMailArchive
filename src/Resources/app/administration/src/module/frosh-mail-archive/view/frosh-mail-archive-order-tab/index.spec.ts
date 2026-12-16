@@ -12,6 +12,19 @@ function createSearch(total = 0) {
     return vi.fn(async () => ({ total, length: total }));
 }
 
+function orderFilter(orderId: string) {
+    return [
+        {
+            type: 'multi',
+            operator: 'OR',
+            queries: [
+                { type: 'equals', field: 'orderId', value: orderId },
+                { type: 'equals', field: 'sourceMail.orderId', value: orderId },
+            ],
+        },
+    ];
+}
+
 async function mountTab(
     search: ReturnType<typeof vi.fn> = createSearch(),
     attrs: Record<string, unknown> = {}
@@ -71,13 +84,11 @@ describe('order mail archive tab', () => {
         Shopware.Locale.extend('en-GB', enGB);
     });
 
-    it('finds the mails that belong to the order and shows the newest first', async () => {
+    it('finds the mails of the order, and the mails resent from them, and shows the newest first', async () => {
         const { search } = await mountTab();
 
         const criteria = lastCriteria(search);
-        expect(criteria.filters).toEqual([
-            { type: 'equals', field: 'orderId', value: 'order' },
-        ]);
+        expect(criteria.filters).toEqual(orderFilter('order'));
         expect(criteria.sortings).toEqual([
             { field: 'createdAt', order: 'DESC', naturalSorting: false },
         ]);
@@ -113,9 +124,7 @@ describe('order mail archive tab', () => {
 
         const criteria = lastCriteria(search);
         expect(criteria.page).toBe(1);
-        expect(criteria.filters).toEqual([
-            { type: 'equals', field: 'orderId', value: 'other' },
-        ]);
+        expect(criteria.filters).toEqual(orderFilter('other'));
     });
 
     it('opens the full archive without narrowing it down', async () => {
