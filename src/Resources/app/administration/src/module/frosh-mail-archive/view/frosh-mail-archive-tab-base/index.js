@@ -87,6 +87,12 @@ Component.register('frosh-mail-archive-tab-base', {
                     sortable: false,
                     label: 'frosh-mail-archive.list.columns.transportState',
                 },
+                {
+                    property: 'receiver',
+                    dataIndex: 'receiver',
+                    sortable: false,
+                    label: 'frosh-mail-archive.list.columns.receiver',
+                },
             ];
 
             if (this.showOrders) {

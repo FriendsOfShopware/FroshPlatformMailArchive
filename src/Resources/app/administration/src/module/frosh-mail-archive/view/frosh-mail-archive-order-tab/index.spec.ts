@@ -27,7 +27,8 @@ function orderFilter(orderId: string) {
 
 async function mountTab(
     search: ReturnType<typeof vi.fn> = createSearch(),
-    attrs: Record<string, unknown> = {}
+    attrs: Record<string, unknown> = {},
+    stubs: Record<string, unknown> = {}
 ) {
     const wrapper = await mountShopwareComponent(
         'frosh-mail-archive-order-tab',
@@ -64,6 +65,7 @@ async function mountTab(
                     },
                     'sw-context-menu-item': true,
                     'router-link': true,
+                    ...stubs,
                 },
             },
         }
@@ -72,6 +74,34 @@ async function mountTab(
 
     return { wrapper, search };
 }
+
+function mailsOf(...items: Record<string, unknown>[]) {
+    return vi.fn(async () => Object.assign(items, { total: items.length }));
+}
+
+const listingStub = {
+    'sw-entity-listing': {
+        props: ['items', 'columns'],
+        template: `
+            <div>
+                <div v-for="item in items" :key="item.id" class="row">
+                    <div
+                        v-for="column in columns"
+                        :key="column.property"
+                        :class="'cell-' + column.property"
+                    >
+                        <slot :name="'column-' + column.property" :item="item" :column="column" />
+                    </div>
+                    <slot name="detail-action" :item="item" />
+                </div>
+            </div>`,
+    },
+    'sw-context-menu-item': {
+        emits: ['click'],
+        template:
+            '<button class="menu-item" @click="$emit(\'click\')"><slot /></button>',
+    },
+};
 
 function lastCriteria(search: ReturnType<typeof vi.fn>) {
     return search.mock.calls.at(-1)?.[0] as InstanceType<
@@ -149,5 +179,28 @@ describe('order mail archive tab', () => {
         const card = wrapper.findComponent({ name: 'sw-card' });
         expect(card.props('isLoading')).toBe(false);
         expect(card.attributes()).not.toHaveProperty('is-editing');
+    });
+
+    it('shows the name and address of each recipient', async () => {
+        const { wrapper } = await mountTab(
+            mailsOf({
+                id: 'mail',
+                receiver: {
+                    'jane@example.com': 'Jane Doe',
+                    'info@example.com': '',
+                },
+            }),
+            {},
+            listingStub
+        );
+
+        const recipients = wrapper.findAll('.cell-receiver span');
+        // The browser shows the line breaks of the template as one space.
+        expect(
+            recipients.map((recipient) => recipient.text().replace(/\s+/g, ' '))
+        ).toEqual(['Jane Doe <jane@example.com>', '<info@example.com>']);
+        expect(recipients[0].find('a').attributes('href')).toBe(
+            'mailto:jane@example.com'
+        );
     });
 });
