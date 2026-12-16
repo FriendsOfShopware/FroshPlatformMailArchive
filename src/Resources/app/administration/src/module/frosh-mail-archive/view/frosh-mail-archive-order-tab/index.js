@@ -23,6 +23,10 @@ Component.extend(
                 return 'frosh-mail-archive-order-tab';
             },
 
+            emptyStateTitle() {
+                return this.$tc('frosh-mail-archive.relatedMails.emptyOrder');
+            },
+
             mailFilters() {
                 return [Criteria.equals('orderId', this.orderId)];
             },

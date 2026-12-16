@@ -41,7 +41,10 @@ async function mountTab(
                         props: ['columns', 'disableDataFetching'],
                         template: '<div />',
                     },
-                    'sw-empty-state': true,
+                    'sw-empty-state': {
+                        props: ['title'],
+                        template: '<div>{{ title }}</div>',
+                    },
                     'sw-context-menu-item': true,
                     'router-link': true,
                     ...stubs,
@@ -113,6 +116,12 @@ describe('customer mail archive tab', () => {
                 ],
             },
         ]);
+    });
+
+    it('says that the customer has no archived mails', async () => {
+        const { wrapper } = await mountTab('a@b.de');
+
+        expect(wrapper.text()).toContain(snippets.emptyCustomer);
     });
 
     it('loads the requested page when the pagination changes', async () => {

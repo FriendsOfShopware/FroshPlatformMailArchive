@@ -7,7 +7,7 @@ const { Criteria } = Shopware.Data;
  * Card that lists the archived mails of one entity, e.g. a customer or an order.
  *
  * It is not used on its own. A tab extends it and overrides `positionIdentifier` and `mailFilters`,
- * and `fullArchiveRoute` if the full archive can be narrowed down.
+ * and `fullArchiveRoute` if the full archive can be narrowed down, and `emptyStateTitle` for its own empty text.
  */
 Component.register('frosh-mail-archive-tab-base', {
     template,
@@ -37,6 +37,10 @@ Component.register('frosh-mail-archive-tab-base', {
 
         fullArchiveRoute() {
             return { name: 'frosh.mail.archive.list' };
+        },
+
+        emptyStateTitle() {
+            return this.$tc('frosh-mail-archive.relatedMails.empty');
         },
 
         mailArchiveRepository() {
