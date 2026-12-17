@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Frosh\MailArchive\Subscriber;
 
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Frosh\MailArchive\Content\MailArchive\MailArchiveDefinition;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveEntity;
 use Frosh\MailArchive\Services\EmlFileManager;
 use Frosh\MailArchive\Services\MailSender;
+use Psr\Log\LoggerInterface;
 use Shopware\Core\Framework\Api\Context\SystemSource;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityCollection;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
+use Shopware\Core\Framework\Uuid\Uuid;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Mailer\Event\FailedMessageEvent;
 use Symfony\Component\Mailer\Event\SentMessageEvent;
@@ -26,6 +31,8 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
     public function __construct(
         private EntityRepository $froshMailArchiveRepository,
         private EmlFileManager $emlFileManager,
+        private Connection $connection,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -58,7 +65,7 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
         $context = new Context(new SystemSource());
         $archiveId = $this->getArchiveIdByMessage($message);
 
-        if (!$archiveId) {
+        if (!$archiveId || !$this->isArchiveCommitted($archiveId, $newState)) {
             return;
         }
 
@@ -70,6 +77,40 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
             'transportState' => $newState,
             'attachments' => $attachments,
         ]], $context);
+    }
+
+    /**
+     * The archive entry is written in the transaction that sends the mail. A queued mail can reach the transport
+     * before that transaction commits or after it rolled back; updating the entry then fails after the mail was
+     * sent, and the message queue retries and sends it again.
+     */
+    private function isArchiveCommitted(string $archiveId, string $newState): bool
+    {
+        $logContext = ['archiveId' => $archiveId, 'transportState' => $newState];
+
+        try {
+            // A locking read waits until the sending transaction ends. MariaDB has no FOR SHARE.
+            $exists = $this->connection->transactional(static fn (Connection $connection): bool => $connection->fetchOne(
+                'SELECT 1 FROM `' . MailArchiveDefinition::ENTITY_NAME . '` WHERE `id` = :id FOR UPDATE',
+                ['id' => Uuid::fromHexToBytes($archiveId)],
+            ) !== false);
+        } catch (LockWaitTimeoutException $exception) {
+            $this->logger->warning(
+                'Mail archive {archiveId} stayed locked by the sending transaction, transport state "{transportState}" is not stored.',
+                $logContext + ['exception' => $exception],
+            );
+
+            return false;
+        }
+
+        if (!$exists) {
+            $this->logger->warning(
+                'Mail archive {archiveId} does not exist, the sending transaction was rolled back. Transport state "{transportState}" is not stored.',
+                $logContext,
+            );
+        }
+
+        return $exists;
     }
 
     /**
