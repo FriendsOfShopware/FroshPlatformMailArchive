@@ -133,5 +133,10 @@ Component.register('frosh-mail-archive-tab-base', {
         translateState(state) {
             return this.$t(`frosh-mail-archive.state.${state}`);
         },
+
+        // A resent mail is archived without an order; the mail it was resent from has it.
+        mailOrder(item) {
+            return item.order ?? item.sourceMail?.order ?? null;
+        },
     },
 });

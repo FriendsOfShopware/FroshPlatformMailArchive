@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     flushPromises,
     mountShopwareComponent,
+    setAclRoles,
 } from '@friendsofshopware/vitest-shopware-admin-bridge/test-utils';
 import enGB from '../../snippet/en-GB.json';
 import './index';
@@ -138,14 +139,95 @@ describe('customer mail archive tab', () => {
         ).toBe(true);
     });
 
-    it('loads the flow that sent each mail', async () => {
+    it('loads the flow that sent each mail and its order', async () => {
         const { search } = await mountTab('a@b.de');
 
         expect(
             lastCriteria(search).associations.map(
                 ({ association }) => association
             )
+        ).toEqual(['flow', 'order', 'sourceMail']);
+    });
+
+    it('shows the order before the flow', async () => {
+        const { wrapper } = await mountTab('a@b.de', createSearch(1));
+
+        expect(
+            (
+                wrapper
+                    .findComponent({ name: 'sw-entity-listing' })
+                    .props('columns') as { property: string }[]
+            ).map(({ property }) => property)
+        ).toEqual(['createdAt', 'subject', 'transportState', 'order', 'flow']);
+    });
+
+    it('leaves out the order for users who may not read orders', async () => {
+        setAclRoles(['frosh_mail_archive:read', 'flow:read']);
+        const { wrapper, search } = await mountTab('a@b.de', createSearch(1));
+
+        expect(
+            lastCriteria(search).associations.map(
+                ({ association }) => association
+            )
         ).toEqual(['flow']);
+        expect(
+            (
+                wrapper
+                    .findComponent({ name: 'sw-entity-listing' })
+                    .props('columns') as { property: string }[]
+            ).map(({ property }) => property)
+        ).not.toContain('order');
+    });
+
+    it('links the order of a mail, or for a resent mail the order of the mail it was resent from', async () => {
+        const mails = Object.assign(
+            [
+                { id: 'sent', order: { id: 'first', orderNumber: '10001' } },
+                {
+                    id: 'resent',
+                    order: null,
+                    sourceMail: {
+                        order: { id: 'second', orderNumber: '10002' },
+                    },
+                },
+                { id: 'no-order', order: null, sourceMail: null },
+            ],
+            { total: 3 }
+        );
+        const { wrapper } = await mountTab(
+            'a@b.de',
+            vi.fn(async () => mails),
+            {
+                'sw-entity-listing': {
+                    props: ['items', 'columns'],
+                    template: `
+                        <div>
+                            <div v-for="item in items" :key="item.id" class="order-cell">
+                                <slot
+                                    name="column-order"
+                                    :item="item"
+                                    :column="columns.find((column) => column.property === 'order')"
+                                />
+                            </div>
+                        </div>`,
+                },
+                'router-link': {
+                    name: 'router-link',
+                    props: ['to'],
+                    template: '<a><slot /></a>',
+                },
+            }
+        );
+
+        const links = wrapper
+            .findAll('.order-cell')
+            .map((cell) => cell.findComponent({ name: 'router-link' }));
+        expect(links[0].props('to')).toEqual({
+            name: 'sw.order.detail',
+            params: { id: 'first' },
+        });
+        expect(links[1].text()).toBe('10002');
+        expect(links[2].exists()).toBe(false);
     });
 
     it('links the flow that sent a mail and leaves the cell empty for mails without one', async () => {
