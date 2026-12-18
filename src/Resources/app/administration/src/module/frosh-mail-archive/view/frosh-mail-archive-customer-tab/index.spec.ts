@@ -165,6 +165,27 @@ describe('customer mail archive tab', () => {
         ).toContain('flow');
     });
 
+    it('leaves out the flow for users who may not read flows', async () => {
+        const { wrapper, search } = await mountTab(
+            'a@b.de',
+            createSearch(1),
+            (privilege) => privilege === 'frosh_mail_archive:read'
+        );
+
+        // The first search loads the mails, a later one their send history
+        const mailCriteria = (search.mock.calls as unknown[][])[0][0] as {
+            associations: unknown[];
+        };
+        expect(mailCriteria.associations).toEqual([]);
+        expect(
+            (
+                wrapper
+                    .findComponent({ name: 'sw-entity-listing' })
+                    .props('columns') as { property: string }[]
+            ).map(({ property }) => property)
+        ).not.toContain('flow');
+    });
+
     it('links the flow that sent a mail and leaves the cell empty for mails without one', async () => {
         const mails = Object.assign(
             [

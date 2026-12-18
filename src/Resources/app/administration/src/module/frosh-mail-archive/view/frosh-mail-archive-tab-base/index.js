@@ -70,10 +70,17 @@ Component.register('frosh-mail-archive-tab-base', {
             return this.repositoryFactory.create('frosh_mail_archive');
         },
 
+        // A user who may not read flows would only see an empty flow column.
+        showFlows() {
+            return this.acl.can('flow:read');
+        },
+
         // Same columns as the main list, without those the tab excludes
         columns() {
             return archiveColumns({
-                exclude: this.excludedColumns,
+                exclude: this.showFlows
+                    ? this.excludedColumns
+                    : [...this.excludedColumns, 'flow'],
                 sortable: false,
             }).map((column) =>
                 column.property === 'flow'
