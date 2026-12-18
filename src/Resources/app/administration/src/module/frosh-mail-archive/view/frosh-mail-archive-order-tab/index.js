@@ -23,8 +23,14 @@ Component.extend(
                 return 'frosh-mail-archive-order-tab';
             },
 
+            // A resent mail is archived without an order and points to the mail it was resent from.
             mailFilters() {
-                return [Criteria.equals('orderId', this.orderId)];
+                return [
+                    Criteria.multi('OR', [
+                        Criteria.equals('orderId', this.orderId),
+                        Criteria.equals('sourceMail.orderId', this.orderId),
+                    ]),
+                ];
             },
         },
     }

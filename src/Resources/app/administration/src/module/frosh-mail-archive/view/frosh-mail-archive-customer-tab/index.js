@@ -22,6 +22,7 @@ Component.extend(
             mailFilters() {
                 const customerFilters = [
                     Criteria.equals('customerId', this.customer.id),
+                    Criteria.equals('sourceMail.customerId', this.customer.id),
                 ];
 
                 if (this.customer.email) {
