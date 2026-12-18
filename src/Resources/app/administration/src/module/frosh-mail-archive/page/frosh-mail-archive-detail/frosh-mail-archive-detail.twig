@@ -12,21 +12,36 @@
         >
             {{ $t('frosh-mail-archive.detail.toolbar.downloadEml') }}
         </sw-button-process>
-        <sw-button-process
+        <span
             v-if="acl.can('frosh_mail_archive:resend')"
-            :isLoading="resendIsLoading"
-            :processSuccess="resendIsSuccessful"
-            @click="openResendModal"
-            @update:process-success="resendFinish"
+            v-tooltip="{ message: resendHint, disabled: !resendHint, width: 300 }"
+            class="frosh-mail-archive__detail-resend"
         >
-            {{ $t('frosh-mail-archive.detail.toolbar.resend') }}
-        </sw-button-process>
+            <sw-button-process
+                :isLoading="resendIsLoading"
+                :processSuccess="resendIsSuccessful"
+                :disabled="!canResend"
+                @click="openResendModal"
+                @update:process-success="resendFinish"
+            >
+                {{ $t('frosh-mail-archive.detail.toolbar.resend') }}
+            </sw-button-process>
+        </span>
     </template>
 
     <template #content>
         <sw-card-view v-if="archive">
             <sw-alert
-                v-if="archive.transportState === 'failed'"
+                v-if="archive.errorMessage"
+                :variant="archive.transportState === 'failed' ? 'error' : 'info'"
+                :title="archive.transportState === 'failed' ? $t('frosh-mail-archive.detail.alert.errorTitle') : $t('frosh-mail-archive.detail.alert.earlierErrorTitle')"
+                class="frosh-mail-archive__detail-alert frosh-mail-archive__detail-error"
+                deprecated
+            >
+                <span class="frosh-mail-archive__detail-error-message">{{ archive.errorMessage }}</span>
+            </sw-alert>
+            <sw-alert
+                v-else-if="archive.transportState === 'failed'"
                 variant="warning"
                 class="frosh-mail-archive__detail-alert"
                 deprecated
@@ -60,13 +75,13 @@
                         <dt>
                             {{ $t('frosh-mail-archive.detail.metadata.cc') }}
                         </dt>
-                        <dd>{{ emlHeaders.Cc ?? '-' }}</dd>
+                        <dd>{{ ccText }}</dd>
                     </sw-description-list>
                     <sw-description-list>
                         <dt>
                             {{ $t('frosh-mail-archive.detail.metadata.bcc') }}
                         </dt>
-                        <dd>{{ emlHeaders.Bcc  ?? '-' }}</dd>
+                        <dd>{{ bccText }}</dd>
                     </sw-description-list>
                     <sw-description-list>
                         <dt>
@@ -129,14 +144,20 @@
                         <dt>
                             {{ $t('frosh-mail-archive.detail.metadata.mail-template') }}
                         </dt>
-                        <dd v-if="archive.mailTemplateId">
+                        <dd v-if="archive.mailTemplateId && archive.mailTemplate?.mailTemplateType">
                             <router-link
                                 :to="{ name: 'sw.mail.template.detail', params: {id: archive.mailTemplateId}}"
                             >
-                                {{ archive.mailTemplate.mailTemplateType.translated.name }}
+                                {{ archive.mailTemplate.mailTemplateType.translated?.name ?? archive.mailTemplate.mailTemplateType.name }}
                             </router-link>
                         </dd>
                         <dd v-else>-</dd>
+                    </sw-description-list>
+                    <sw-description-list>
+                        <dt>
+                            {{ $t('frosh-mail-archive.detail.metadata.trigger') }}
+                        </dt>
+                        <dd>{{ triggerText }}</dd>
                     </sw-description-list>
                 </div>
             </sw-card>
@@ -170,7 +191,7 @@
             >
                 <template #grid>
                     <sw-card-section
-                        v-if="archive.transportState === 'pending' || archive.attachments.length === 0"
+                        v-if="archive.transportState === 'pending' || archive.attachments?.length === 0"
                         secondary
                         divider="bottom"
                     >
@@ -180,12 +201,12 @@
                         >
                             {{ $t('frosh-mail-archive.detail.attachments.attachments-incomplete-alert') }}
                         </sw-alert>
-                        <sw-alert v-if="archive.attachments.length === 0">
+                        <sw-alert v-if="archive.attachments?.length === 0">
                             {{ $t('frosh-mail-archive.detail.attachments.no-attachments-alert') }}
                         </sw-alert>
                     </sw-card-section>
                     <sw-data-grid
-                        v-if="archive.attachments.length > 0"
+                        v-if="archive.attachments?.length > 0"
                         :showSelection="false"
                         :dataSource="archive.attachments"
                         :columns="attachmentsColumns"
@@ -222,6 +243,12 @@
             :title="$t('frosh-mail-archive.detail.resend-modal.title')"
             @modal-close="closeResendModal"
         >
+            <p
+                v-if="isRerender"
+                class="frosh-mail-archive__detail-rerender-hint"
+            >
+                {{ $t('frosh-mail-archive.resend.rerenderHint') }}
+            </p>
             <sw-tagged-field
                 v-model:value="resendReceiver"
                 :label="$t('frosh-mail-archive.detail.resend-modal.receiverLabel')"

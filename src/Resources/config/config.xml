@@ -13,4 +13,16 @@
             <min>0</min>
         </input-field>
     </card>
+    <card>
+        <title>Failed mails</title>
+        <title lang="de-DE">Fehlgeschlagene Mails</title>
+        <input-field type="bool">
+            <name>archiveFailedMails</name>
+            <label>Archive mails whose template could not be rendered</label>
+            <label lang="de-DE">Mails archivieren, deren Template nicht gerendert werden konnte</label>
+            <helpText>Such mails are never sent. They are archived as failed with the error message. Mails from the flow action "Send email" can be rendered again from the archive.</helpText>
+            <helpText lang="de-DE">Solche Mails werden nie versendet. Sie werden als fehlgeschlagen mit der Fehlermeldung archiviert. Mails aus der Flow-Aktion „E-Mail senden“ lassen sich im Archiv neu rendern.</helpText>
+            <defaultValue>true</defaultValue>
+        </input-field>
+    </card>
 </config>

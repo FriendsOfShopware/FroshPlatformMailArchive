@@ -25,6 +25,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Field\ReferenceVersionField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\StringField;
 use Shopware\Core\Framework\DataAbstractionLayer\FieldCollection;
 use Shopware\Core\System\SalesChannel\SalesChannelDefinition;
+use Shopware\Core\System\User\UserDefinition;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 #[AutoconfigureTag('shopware.entity.definition')]
@@ -55,6 +56,8 @@ class MailArchiveDefinition extends EntityDefinition
             (new IdField('id', 'id'))->addFlags(new PrimaryKey(), new Required()),
             (new JsonField('sender', 'sender'))->addFlags(new Required()),
             (new JsonField('receiver', 'receiver'))->addFlags(new Required(), new SearchRanking(SearchRanking::HIGH_SEARCH_RANKING)),
+            (new JsonField('cc', 'cc'))->addFlags(new SearchRanking(SearchRanking::LOW_SEARCH_RANKING)),
+            new JsonField('bcc', 'bcc'),
             (new StringField('subject', 'subject', 998))->addFlags(new Required(), new SearchRanking(SearchRanking::HIGH_SEARCH_RANKING)),
             (new LongTextField('plainText', 'plainText'))->addFlags(new AllowHtml()),
             (new LongTextField('htmlText', 'htmlText'))->addFlags(new AllowHtml(false), new SearchRanking(SearchRanking::LOW_SEARCH_RANKING)),
@@ -81,7 +84,16 @@ class MailArchiveDefinition extends EntityDefinition
 
             new FkField('source_mail_id', 'sourceMailId', self::class),
             new ManyToOneAssociationField('sourceMail', 'source_mail_id', self::class, 'id', false),
-            new OneToManyAssociationField('sourceMails', self::class, 'sourceMailId'),
+            new OneToManyAssociationField('sourceMails', self::class, 'source_mail_id'),
+
+            new StringField('trigger_type', 'triggerType', 32),
+            new StringField('trigger_detail', 'triggerDetail', 255),
+            new FkField('trigger_user_id', 'triggerUserId', UserDefinition::class),
+            new ManyToOneAssociationField('triggerUser', 'trigger_user_id', UserDefinition::class, 'id', false),
+
+            // Raw text: a Twig error quotes the template, including "<". Every output must escape it.
+            (new LongTextField('error_message', 'errorMessage'))->addFlags(new AllowHtml(false)),
+            new JsonField('flow_replay', 'flowReplay'),
         ]);
     }
 }

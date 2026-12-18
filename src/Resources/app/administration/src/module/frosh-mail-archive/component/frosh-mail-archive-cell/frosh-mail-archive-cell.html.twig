@@ -1,0 +1,85 @@
+{% block frosh_mail_archive_cell %}
+<span class="frosh-mail-archive-cell">
+    <template v-if="property === 'sender'">
+        {{ formatAddresses(item.sender) }}
+    </template>
+    <template v-else-if="property === 'receiver'">
+        {{ formatAddresses(item.receiver) }}
+    </template>
+    <template v-else-if="property === 'cc'">
+        {{ formatAddresses(item.cc) }}
+    </template>
+    <template v-else-if="property === 'bcc'">
+        {{ formatAddresses(item.bcc) }}
+    </template>
+    <template v-else-if="property === 'customer'">
+        <router-link
+            v-if="item.customer"
+            :to="{ name: 'sw.customer.detail', params: { id: item.customerId } }"
+        >
+            {{ item.customer.customerNumber }}
+            -
+            {{ item.customer.firstName }}
+            {{ item.customer.lastName }}
+        </router-link>
+        <template v-else>-</template>
+    </template>
+    <template v-else-if="property === 'salesChannel'">
+        <template v-if="item.salesChannel">
+            {{ item.salesChannel.translated?.name ?? item.salesChannel.name }}
+        </template>
+        <template v-else>-</template>
+    </template>
+    <template v-else-if="property === 'order'">
+        <router-link
+            v-if="item.order"
+            :to="{ name: 'sw.order.detail', params: { id: item.orderId } }"
+        >
+            {{ item.order.orderNumber }}
+        </router-link>
+        <template v-else>-</template>
+    </template>
+    <template v-else-if="property === 'flow'">
+        <router-link
+            v-if="item.flow"
+            :to="{ name: 'sw.flow.detail', params: { id: item.flowId } }"
+        >
+            {{ item.flow.name }}
+        </router-link>
+        <template v-else>-</template>
+    </template>
+    <template v-else-if="property === 'mailTemplate'">
+        <router-link
+            v-if="item.mailTemplate?.mailTemplateType"
+            :to="{ name: 'sw.mail.template.detail', params: { id: item.mailTemplateId } }"
+        >
+            {{ item.mailTemplate.mailTemplateType.translated?.name ?? item.mailTemplate.mailTemplateType.name }}
+        </router-link>
+        <template v-else>-</template>
+    </template>
+    <template v-else-if="property === 'attachments'">
+        <template v-if="item.attachments?.length">
+            <span
+                v-for="(attachment, index) in item.attachments"
+                :key="attachment.id"
+                class="frosh-mail-archive__attachment"
+            >
+                <a
+                    href="#"
+                    @click.prevent="downloadAttachment(attachment.id)"
+                >{{ attachment.fileName }}</a>
+                ({{ formatSize(attachment.fileSize) }}){{ index < item.attachments.length - 1 ? ', ' : '' }}
+            </span>
+        </template>
+        <template v-else>-</template>
+    </template>
+    <template v-else-if="property === 'sendHistory'">
+        <span v-tooltip="{ message: sendHistoryTooltip(sendHistory(item)) }">
+            {{ sendHistoryLabel(sendHistory(item)) }}
+        </span>
+    </template>
+    <template v-else-if="property === 'trigger'">
+        {{ formatTrigger(item) }}
+    </template>
+</span>
+{% endblock %}

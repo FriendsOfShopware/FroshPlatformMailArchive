@@ -1,18 +1,39 @@
 import template from './frosh-mail-archive-tab-base.html.twig';
+import {
+    archiveColumns,
+    METADATA_PROPERTIES,
+} from '../../util/archive-columns.mjs';
+import { loadSendHistories } from '../../util/send-history.mjs';
+import { addReadableAssociations } from '../../util/readable-associations.mjs';
+import '../../component/frosh-mail-archive-cell';
 
 const { Component } = Shopware;
 const { Criteria } = Shopware.Data;
 
 /**
+ * Records that the columns of the tab show, with the column that needs each of them.
+ */
+const COLUMN_ASSOCIATIONS = [
+    ['customer', 'customer'],
+    ['salesChannel', 'salesChannel'],
+    ['order', 'order'],
+    ['flow', 'flow'],
+    ['mailTemplate', 'mailTemplate.mailTemplateType'],
+    ['attachments', 'attachments'],
+    ['trigger', 'triggerUser'],
+];
+
+/**
  * Card that lists the archived mails of one entity, e.g. a customer or an order.
  *
  * It is not used on its own. A tab extends it and overrides `positionIdentifier` and `mailFilters`,
- * and `fullArchiveRoute` if the full archive can be narrowed down.
+ * `fullArchiveRoute` if the full archive can be narrowed down, and `excludedColumns` for columns
+ * that would show the entity of the tab in every row.
  */
 Component.register('frosh-mail-archive-tab-base', {
     template,
 
-    inject: ['repositoryFactory', 'acl'],
+    inject: ['acl', 'repositoryFactory'],
 
     data() {
         return {
@@ -21,6 +42,7 @@ Component.register('frosh-mail-archive-tab-base', {
             loadFailed: false,
             page: 1,
             limit: 10,
+            sendHistories: {},
         };
     },
 
@@ -39,51 +61,41 @@ Component.register('frosh-mail-archive-tab-base', {
             return { name: 'frosh.mail.archive.list' };
         },
 
+        /** Columns of the main list that the tab leaves out. */
+        excludedColumns() {
+            return [];
+        },
+
         mailArchiveRepository() {
             return this.repositoryFactory.create('frosh_mail_archive');
         },
 
-        // Loading the flow without the privilege to read flows fails the whole search.
+        // A user who may not read flows would only see an empty flow column.
         showFlows() {
             return this.acl.can('flow:read');
         },
 
+        // Same columns as the main list, without those the tab excludes
         columns() {
-            const columns = [
-                {
-                    property: 'createdAt',
-                    dataIndex: 'createdAt',
-                    sortable: false,
-                    label: 'frosh-mail-archive.list.columns.sentDate',
-                    primary: true,
-                    routerLink: 'frosh.mail.archive.detail',
-                },
-                {
-                    property: 'subject',
-                    dataIndex: 'subject',
-                    sortable: false,
-                    label: 'frosh-mail-archive.list.columns.subject',
-                    routerLink: 'frosh.mail.archive.detail',
-                },
-                {
-                    property: 'transportState',
-                    dataIndex: 'transportState',
-                    sortable: false,
-                    label: 'frosh-mail-archive.list.columns.transportState',
-                },
-            ];
+            return archiveColumns({
+                exclude: this.showFlows
+                    ? this.excludedColumns
+                    : [...this.excludedColumns, 'flow'],
+                sortable: false,
+            }).map((column) =>
+                column.property === 'flow'
+                    ? { ...column, routerLink: 'sw.flow.detail' }
+                    : column
+            );
+        },
 
-            if (this.showFlows) {
-                columns.push({
-                    property: 'flow',
-                    dataIndex: 'flow',
-                    sortable: false,
-                    label: 'frosh-mail-archive.list.columns.flow',
-                    routerLink: 'sw.flow.detail',
-                });
-            }
-
-            return columns;
+        // The flow column keeps its own slot in the template
+        metadataColumns() {
+            return this.columns.filter(
+                (column) =>
+                    column.property !== 'flow' &&
+                    METADATA_PROPERTIES.includes(column.property)
+            );
         },
 
         mailCriteria() {
@@ -92,9 +104,14 @@ Component.register('frosh-mail-archive-tab-base', {
             this.mailFilters.forEach((filter) => criteria.addFilter(filter));
             criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
 
-            if (this.showFlows) {
-                criteria.addAssociation('flow');
-            }
+            const shownColumns = this.columns.map((column) => column.property);
+            addReadableAssociations(
+                criteria,
+                this.acl,
+                COLUMN_ASSOCIATIONS.filter(([column]) =>
+                    shownColumns.includes(column)
+                ).map(([, path]) => path)
+            );
 
             return criteria;
         },
@@ -121,19 +138,41 @@ Component.register('frosh-mail-archive-tab-base', {
     },
 
     methods: {
+        // A load that was overtaken by a newer one (page or entity changed meanwhile) writes nothing.
         async loadMails() {
+            this.loadRequest = (this.loadRequest ?? 0) + 1;
+            const request = this.loadRequest;
+            const isCurrent = () => request === this.loadRequest;
+
             this.isLoading = true;
             this.loadFailed = false;
 
             try {
-                this.mails = await this.mailArchiveRepository.search(
+                const mails = await this.mailArchiveRepository.search(
                     this.mailCriteria
                 );
+                if (!isCurrent()) {
+                    return;
+                }
+                this.mails = mails;
+
+                const sendHistories = await loadSendHistories(
+                    this.mailArchiveRepository,
+                    [...mails]
+                ).catch(() => ({}));
+                if (isCurrent()) {
+                    this.sendHistories = sendHistories;
+                }
             } catch {
-                this.mails = null;
-                this.loadFailed = true;
+                if (isCurrent()) {
+                    this.mails = null;
+                    this.sendHistories = {};
+                    this.loadFailed = true;
+                }
             } finally {
-                this.isLoading = false;
+                if (isCurrent()) {
+                    this.isLoading = false;
+                }
             }
         },
 
