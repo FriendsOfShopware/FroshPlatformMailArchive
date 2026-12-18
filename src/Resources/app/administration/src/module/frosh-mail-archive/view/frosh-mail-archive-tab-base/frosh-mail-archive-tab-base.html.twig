@@ -71,6 +71,14 @@
                 <sw-context-menu-item :router-link="{ name: 'frosh.mail.archive.detail', params: { id: item.id } }">
                     {{ $t('frosh-mail-archive.list.actions.showAction') }}
                 </sw-context-menu-item>
+
+                <sw-context-menu-item
+                    v-if="canResend"
+                    class="frosh-mail-archive-tab-base__resend-action"
+                    @click="resendMail(item)"
+                >
+                    {{ $t('frosh-mail-archive.list.actions.resendAction') }}
+                </sw-context-menu-item>
             </template>
 
             <template #delete-action></template>
