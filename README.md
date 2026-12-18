@@ -13,6 +13,16 @@ This plugin adds an MailArchive to your Shopware-Administration stored in Databa
 * Download EML
 * Search in List
 
+### CC and BCC of older mails
+
+CC and BCC are stored with each archived mail since the migration that added them. For mails archived before that, the list shows no CC; the detail page still reads it from the EML file.
+To fill the stored CC of these mails from their EML files, run `bin/console frosh:mail-archive:backfill-cc` (option `--batch-size`, default 500).
+BCC cannot be restored, because an EML file never contains it.
+
+### Sales channel of older mails
+
+New mails take their sales channel from the mail data, so mails sent from the administration, the queue worker, scheduled tasks or the console have one too. Earlier mails without a sales channel can be filled with `bin/console frosh:mail-archive:backfill-sales-channel`. The channel of the linked order is exact; the channel of the linked customer is the channel the customer registered in, which is only an approximation.
+
 ## Zip-Installation
 
 * Download the [latest plugin version](https://github.com/FriendsOfShopware/FroshPlatformMailArchive/releases/latest/)

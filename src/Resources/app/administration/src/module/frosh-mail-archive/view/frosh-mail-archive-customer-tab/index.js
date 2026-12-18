@@ -19,6 +19,10 @@ Component.extend(
                 return 'frosh-mail-archive-customer-tab';
             },
 
+            excludedColumns() {
+                return ['customer'];
+            },
+
             mailFilters() {
                 const customerFilters = [
                     Criteria.equals('customerId', this.customer.id),

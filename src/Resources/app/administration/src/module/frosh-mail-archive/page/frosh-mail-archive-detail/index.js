@@ -3,6 +3,10 @@ const { Criteria } = Shopware.Data;
 import template from './frosh-mail-archive-detail.twig';
 import './frosh-mail-archive-detail.scss';
 import { createPreviewDataUrl } from './preview-document.mjs';
+import { formatAddresses } from '../../util/format-addresses.mjs';
+import { formatSize } from '../../util/format-size.mjs';
+import { formatTrigger } from '../../util/format-trigger.mjs';
+import { addReadableAssociations } from '../../util/readable-associations.mjs';
 
 Component.register('frosh-mail-archive-detail', {
     template,
@@ -82,6 +86,22 @@ Component.register('frosh-mail-archive-detail', {
 
             return text.join(',');
         },
+        // The EML header is the first source; the stored lists cover mails whose EML has no such header (Bcc never has one)
+        ccText() {
+            return (
+                this.emlHeaders.Cc || formatAddresses(this.archive.cc) || '-'
+            );
+        },
+        bccText() {
+            return (
+                this.emlHeaders.Bcc || formatAddresses(this.archive.bcc) || '-'
+            );
+        },
+        triggerText() {
+            return formatTrigger(this.archive, (type) =>
+                this.$t(`frosh-mail-archive.trigger.type.${type}`)
+            );
+        },
         htmlText() {
             return this.getContent(this.archive.htmlText);
         },
@@ -123,11 +143,14 @@ Component.register('frosh-mail-archive-detail', {
             this.archive = null;
 
             const criteria = new Criteria();
-            criteria.addAssociation('attachments');
-            criteria.addAssociation('customer');
-            criteria.addAssociation('order');
-            criteria.addAssociation('flow');
-            criteria.addAssociation('mailTemplate.mailTemplateType');
+            addReadableAssociations(criteria, this.acl, [
+                'attachments',
+                'customer',
+                'order',
+                'flow',
+                'triggerUser',
+                'mailTemplate.mailTemplateType',
+            ]);
 
             this.repository
                 .get(archiveId, Shopware.Context.api, criteria)
@@ -251,36 +274,7 @@ Component.register('frosh-mail-archive-detail', {
             this.froshMailArchiveService.downloadAttachment(attachmentId);
         },
         formatSize(bytes) {
-            const thresh = 1024;
-            const dp = 1;
-            let formatted = bytes;
-
-            if (Math.abs(bytes) < thresh) {
-                return bytes + ' B';
-            }
-
-            const units = [
-                'KiB',
-                'MiB',
-                'GiB',
-                'TiB',
-                'PiB',
-                'EiB',
-                'ZiB',
-                'YiB',
-            ];
-            let index = -1;
-            const reach = 10 ** dp;
-
-            do {
-                formatted /= thresh;
-                ++index;
-            } while (
-                Math.round(Math.abs(formatted) * reach) / reach >= thresh &&
-                index < units.length - 1
-            );
-
-            return formatted.toFixed(dp) + ' ' + units[index];
+            return formatSize(bytes);
         },
     },
 });

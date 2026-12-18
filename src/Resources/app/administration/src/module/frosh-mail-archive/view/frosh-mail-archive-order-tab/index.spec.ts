@@ -9,7 +9,9 @@ import './index';
 const snippets = enGB['frosh-mail-archive'].relatedMails;
 
 function createSearch(total = 0) {
-    return vi.fn(async () => ({ total, length: total }));
+    return vi.fn(async () =>
+        Object.assign(new Array(total).fill({ id: 'mail' }), { total })
+    );
 }
 
 async function mountTab(
@@ -23,6 +25,7 @@ async function mountTab(
             attrs,
             global: {
                 provide: {
+                    acl: { can: () => true },
                     repositoryFactory: { create: () => ({ search }) },
                 },
                 stubs: {
@@ -41,6 +44,7 @@ async function mountTab(
                     'sw-alert': { template: '<div><slot /></div>' },
                     'sw-entity-listing': {
                         name: 'sw-entity-listing',
+                        props: ['columns', 'identifier', 'showSettings'],
                         template: '<div />',
                     },
                     'sw-empty-state': {
@@ -48,6 +52,7 @@ async function mountTab(
                         template: '<div>{{ title }}</div>',
                     },
                     'sw-context-menu-item': true,
+                    'frosh-mail-archive-cell': true,
                     'router-link': true,
                 },
             },
@@ -58,11 +63,16 @@ async function mountTab(
     return { wrapper, search };
 }
 
+// The send history of the listed mails comes in an extra request, which sets `includes`
 function lastCriteria(search: ReturnType<typeof vi.fn>) {
-    return (search.mock.calls as unknown[][]).at(-1)?.[0] as {
+    return (search.mock.calls as unknown[][])
+        .map(([criteria]) => criteria as { includes?: unknown })
+        .filter((criteria) => !criteria.includes)
+        .at(-1) as {
         page: number;
         filters: unknown[];
         sortings: unknown[];
+        associations: { association: string }[];
     };
 }
 
@@ -116,6 +126,55 @@ describe('order mail archive tab', () => {
         expect(criteria.filters).toEqual([
             { type: 'equals', field: 'orderId', value: 'other' },
         ]);
+    });
+
+    it('shows the columns of the main list except the order, with its own column settings', async () => {
+        const { wrapper } = await mountTab(createSearch(1));
+
+        const listing = wrapper.findComponent({ name: 'sw-entity-listing' });
+        const properties = (
+            listing.props('columns') as { property: string }[]
+        ).map((column) => column.property);
+        expect(properties).not.toContain('order');
+        expect(properties).toContain('customer');
+        expect(properties).toContain('flow');
+        expect(listing.props('identifier')).toBe(
+            'frosh-mail-archive-order-tab'
+        );
+        expect(listing.props('showSettings')).toBe(true);
+    });
+
+    it('loads the records shown in the columns, but not the order', async () => {
+        const { search } = await mountTab();
+
+        const associations = lastCriteria(search).associations.map(
+            ({ association }) => association
+        );
+        expect(associations).not.toContain('order');
+        expect(associations).toContain('customer');
+        expect(associations).toContain('flow');
+    });
+
+    it('keeps the mails of the newer order when the search of the older one answers last', async () => {
+        let answerOlder: (mails: unknown) => void = () => {};
+        const newerMails = Object.assign([{ id: 'newer' }], { total: 1 });
+        const search = vi
+            .fn()
+            .mockImplementationOnce(
+                () => new Promise((resolve) => (answerOlder = resolve))
+            )
+            .mockResolvedValue(newerMails);
+        const { wrapper } = await mountTab(search);
+
+        await wrapper.setProps({ orderId: 'other' });
+        await flushPromises();
+        answerOlder(Object.assign([{ id: 'older' }], { total: 1 }));
+        await flushPromises();
+
+        expect([...(wrapper.vm as any).mails].map(({ id }) => id)).toEqual([
+            'newer',
+        ]);
+        expect((wrapper.vm as any).isLoading).toBe(false);
     });
 
     it('opens the full archive without narrowing it down', async () => {

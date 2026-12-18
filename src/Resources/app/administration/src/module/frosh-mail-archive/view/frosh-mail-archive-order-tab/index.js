@@ -23,6 +23,10 @@ Component.extend(
                 return 'frosh-mail-archive-order-tab';
             },
 
+            excludedColumns() {
+                return ['order'];
+            },
+
             mailFilters() {
                 return [Criteria.equals('orderId', this.orderId)];
             },

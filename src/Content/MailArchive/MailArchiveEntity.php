@@ -12,6 +12,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Entity;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityCollection;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityIdTrait;
 use Shopware\Core\System\SalesChannel\SalesChannelEntity;
+use Shopware\Core\System\User\UserEntity;
 
 class MailArchiveEntity extends Entity
 {
@@ -27,6 +28,16 @@ class MailArchiveEntity extends Entity
      */
     protected array $receiver;
 
+    /**
+     * @var array<string, string>|null null if unknown (archived before CC was stored)
+     */
+    protected ?array $cc = null;
+
+    /**
+     * @var array<string, string>|null null if unknown (archived before BCC was stored)
+     */
+    protected ?array $bcc = null;
+
     protected string $subject;
 
     protected ?string $plainText = null;
@@ -34,6 +45,17 @@ class MailArchiveEntity extends Entity
     protected ?string $htmlText = null;
 
     protected ?string $transportState = null;
+
+    /**
+     * null if unknown (archived before the trigger was stored)
+     */
+    protected ?string $triggerType = null;
+
+    protected ?string $triggerDetail = null;
+
+    protected ?string $triggerUserId = null;
+
+    protected ?UserEntity $triggerUser = null;
 
     protected ?string $emlPath = null;
 
@@ -103,6 +125,38 @@ class MailArchiveEntity extends Entity
     public function setReceiver(array $receiver): void
     {
         $this->receiver = $receiver;
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    public function getCc(): ?array
+    {
+        return $this->cc;
+    }
+
+    /**
+     * @param array<string, string>|null $cc
+     */
+    public function setCc(?array $cc): void
+    {
+        $this->cc = $cc;
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    public function getBcc(): ?array
+    {
+        return $this->bcc;
+    }
+
+    /**
+     * @param array<string, string>|null $bcc
+     */
+    public function setBcc(?array $bcc): void
+    {
+        $this->bcc = $bcc;
     }
 
     public function getSubject(): string
@@ -315,5 +369,45 @@ class MailArchiveEntity extends Entity
     public function setMailTemplate(?MailTemplateEntity $mailTemplate): void
     {
         $this->mailTemplate = $mailTemplate;
+    }
+
+    public function getTriggerType(): ?string
+    {
+        return $this->triggerType;
+    }
+
+    public function setTriggerType(?string $triggerType): void
+    {
+        $this->triggerType = $triggerType;
+    }
+
+    public function getTriggerDetail(): ?string
+    {
+        return $this->triggerDetail;
+    }
+
+    public function setTriggerDetail(?string $triggerDetail): void
+    {
+        $this->triggerDetail = $triggerDetail;
+    }
+
+    public function getTriggerUserId(): ?string
+    {
+        return $this->triggerUserId;
+    }
+
+    public function setTriggerUserId(?string $triggerUserId): void
+    {
+        $this->triggerUserId = $triggerUserId;
+    }
+
+    public function getTriggerUser(): ?UserEntity
+    {
+        return $this->triggerUser;
+    }
+
+    public function setTriggerUser(?UserEntity $triggerUser): void
+    {
+        $this->triggerUser = $triggerUser;
     }
 }

@@ -42,6 +42,8 @@
             :allow-edit="false"
             :allow-delete="false"
             :full-page="false"
+            :show-settings="true"
+            :identifier="positionIdentifier"
             :disable-data-fetching="true"
             @page-change="onPageChange"
         >
@@ -65,6 +67,18 @@
                 <router-link v-if="item.flow" :to="{ name: column.routerLink, params: { id: item.flowId } }">
                     {{ item.flow.name }}
                 </router-link>
+            </template>
+
+            <template
+                v-for="column in metadataColumns"
+                :key="column.property"
+                #[`column-${column.property}`]="{ item }"
+            >
+                <frosh-mail-archive-cell
+                    :property="column.property"
+                    :item="item"
+                    :send-histories="sendHistories"
+                />
             </template>
 
             <template #detail-action="{ item }">

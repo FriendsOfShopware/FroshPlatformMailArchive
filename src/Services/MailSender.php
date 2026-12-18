@@ -38,6 +38,7 @@ class MailSender extends AbstractMailSender
     public const FROSH_FLOW_ID_HEADER = 'X-Frosh-Flow-ID';
 
     public const FROSH_MAIL_TEMPLATE_ID_HEADER = 'X-Frosh-Mail-Template-ID';
+    public const FROSH_SALES_CHANNEL_ID_HEADER = 'X-Frosh-Sales-Channel-ID';
 
     /**
      * @param EntityRepository<EntityCollection<MailArchiveEntity>> $froshMailArchiveRepository
@@ -49,6 +50,7 @@ class MailSender extends AbstractMailSender
         private readonly EntityRepository $froshMailArchiveRepository,
         private readonly EntityRepository $customerRepository,
         private readonly EmlFileManager $emlFileManager,
+        private readonly MailTriggerResolver $triggerResolver,
     ) {
     }
 
@@ -79,22 +81,28 @@ class MailSender extends AbstractMailSender
         $emlPath = $this->emlFileManager->writeFile($id, $message->toString());
 
         $context = new Context(new SystemSource());
+        $trigger = $this->triggerResolver->resolve();
         $this->froshMailArchiveRepository->create([
             [
                 'id' => $id,
                 'sender' => [$message->getFrom()[0]->getAddress() => $message->getFrom()[0]->getName()],
                 'receiver' => $this->convertAddress($message->getTo()),
+                'cc' => $this->convertAddress($message->getCc()),
+                'bcc' => $this->convertAddress($message->getBcc()),
                 'subject' => $message->getSubject() ?? '',
                 'plainText' => nl2br((string) $message->getTextBody()),
                 'htmlText' => $message->getHtmlBody(),
                 'emlPath' => $emlPath,
-                'salesChannelId' => $this->getCurrentSalesChannelId(),
+                'salesChannelId' => $metadata['salesChannelId'] ?? $this->getCurrentSalesChannelId(),
                 'customerId' => $metadata['customerId'] ?? $this->getCustomerIdByMail($message->getTo()),
                 'sourceMailId' => $this->getSourceMailId($context),
                 'transportState' => self::TRANSPORT_STATE_PENDING,
                 'orderId' => $metadata['orderId'],
                 'flowId' => $metadata['flowId'],
                 'mailTemplateId' => $metadata['mailTemplateId'],
+                'triggerType' => $trigger['type'],
+                'triggerDetail' => $trigger['detail'],
+                'triggerUserId' => $trigger['userId'],
             ],
         ], $context);
     }
@@ -188,7 +196,11 @@ class MailSender extends AbstractMailSender
         $mailTemplateIdHeader = $email->getHeaders()->get(self::FROSH_MAIL_TEMPLATE_ID_HEADER);
         $email->getHeaders()->remove(self::FROSH_MAIL_TEMPLATE_ID_HEADER);
 
+        $salesChannelIdHeader = $email->getHeaders()->get(self::FROSH_SALES_CHANNEL_ID_HEADER);
+        $email->getHeaders()->remove(self::FROSH_SALES_CHANNEL_ID_HEADER);
+
         return [
+            'salesChannelId' => $salesChannelIdHeader?->getBodyAsString() ?: null,
             'customerId' => $customerIdHeader?->getBodyAsString() ?: null,
             'orderId' => $orderIdHeader?->getBodyAsString() ?: null,
             'flowId' => $flowIdHeader?->getBodyAsString() ?: null,
