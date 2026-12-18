@@ -161,18 +161,8 @@ Component.register('frosh-mail-archive-detail', {
             this.emlHeaders = {};
             this.archive = null;
 
-            const criteria = new Criteria();
-            addReadableAssociations(criteria, this.acl, [
-                'attachments',
-                'customer',
-                'order',
-                'flow',
-                'triggerUser',
-                'mailTemplate.mailTemplateType',
-            ]);
-
             this.repository
-                .get(archiveId, Shopware.Context.api, criteria)
+                .get(archiveId, Shopware.Context.api, this.archiveCriteria())
                 .then((archive) => {
                     if (
                         requestId === this.mailLoadRequestId &&
@@ -200,6 +190,37 @@ Component.register('frosh-mail-archive-detail', {
                         this.emlHeaders = {};
                     }
                 });
+        },
+        archiveCriteria() {
+            const criteria = new Criteria();
+            addReadableAssociations(criteria, this.acl, [
+                'attachments',
+                'customer',
+                'order',
+                'flow',
+                'triggerUser',
+                'mailTemplate.mailTemplateType',
+            ]);
+
+            return criteria;
+        },
+        // Loads the shown mail again without clearing the page, e.g. after the server changed its state
+        refreshArchive() {
+            const archiveId = this.archiveId;
+            const requestId = this.mailLoadRequestId;
+
+            return this.repository
+                .get(archiveId, Shopware.Context.api, this.archiveCriteria())
+                .then((archive) => {
+                    if (
+                        archive &&
+                        requestId === this.mailLoadRequestId &&
+                        archiveId === this.archiveId
+                    ) {
+                        this.archive = archive;
+                    }
+                })
+                .catch(() => {});
         },
         loadPreviewImageSources() {
             this.froshMailArchiveService
@@ -253,6 +274,8 @@ Component.register('frosh-mail-archive-detail', {
                 .then(() => {
                     this.resendIsSuccessful = true;
                     this.showResendModal = false;
+                    // The server marks the mail as resent, so an error shown above is no longer current
+                    this.refreshArchive();
                     this.createNotificationSuccess({
                         title: this.$t(
                             'frosh-mail-archive.detail.resend-success-notification.title'

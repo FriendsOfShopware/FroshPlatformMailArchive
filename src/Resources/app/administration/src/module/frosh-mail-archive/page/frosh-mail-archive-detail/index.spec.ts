@@ -10,7 +10,8 @@ async function mountDetail(
     fetchEmlHeaders: ReturnType<typeof vi.fn>,
     fetchPreviewImageSources = vi.fn().mockResolvedValue([]),
     archiveData: Record<string, unknown> = {},
-    stubOverrides: Record<string, unknown> = {}
+    stubOverrides: Record<string, unknown> = {},
+    serviceOverrides: Record<string, unknown> = {}
 ) {
     return mountShopwareComponent('frosh-mail-archive-detail', {
         props: { archiveId: 'first' },
@@ -19,6 +20,7 @@ async function mountDetail(
                 froshMailArchiveService: {
                     fetchEmlHeaders,
                     fetchPreviewImageSources,
+                    ...serviceOverrides,
                 },
                 repositoryFactory: {
                     create: () => ({
@@ -386,5 +388,59 @@ describe('failed mails on the detail page', () => {
 
         expect(wrapper.vm.canResend).toBe(true);
         expect(wrapper.vm.resendHint).toBe('');
+    });
+
+    it('shows the error as an earlier attempt once the mail was resent', async () => {
+        // The repository returns this object on every load, so the server state can change
+        const archiveData: Record<string, unknown> = {
+            transportState: 'failed',
+            errorMessage: 'Template could not be rendered',
+            emlPath: 'mails/first.eml.gz',
+        };
+        const resendMail = vi.fn(async () => {
+            archiveData.transportState = 'resent';
+        });
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            archiveData,
+            {},
+            { resendMail }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+        expect(wrapper.vm.archive.transportState).toBe('failed');
+
+        wrapper.vm.resendMail();
+        await flushPromises();
+
+        expect(resendMail).toHaveBeenCalledOnce();
+        expect(wrapper.vm.archive.transportState).toBe('resent');
+        expect(wrapper.find('.frosh-mail-archive__detail-error').exists()).toBe(
+            true
+        );
+    });
+
+    it('keeps the page while the resent mail is loaded again', async () => {
+        const archiveData: Record<string, unknown> = {
+            transportState: 'failed',
+            emlPath: 'mails/first.eml.gz',
+        };
+        const wrapper = await mountDetail(
+            vi.fn().mockResolvedValue({}),
+            vi.fn().mockResolvedValue([]),
+            archiveData,
+            {},
+            { resendMail: vi.fn().mockResolvedValue(undefined) }
+        );
+        wrappers.push(wrapper);
+        await flushPromises();
+
+        wrapper.vm.resendMail();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(wrapper.vm.archive).not.toBeNull();
+        expect(wrapper.text()).toContain('Message first');
     });
 });
