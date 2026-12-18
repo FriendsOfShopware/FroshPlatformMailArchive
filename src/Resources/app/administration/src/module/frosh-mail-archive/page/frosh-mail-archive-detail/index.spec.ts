@@ -410,11 +410,13 @@ describe('failed mails on the detail page', () => {
         wrappers.push(wrapper);
         await flushPromises();
         expect(wrapper.vm.archive.transportState).toBe('failed');
+        wrapper.vm.createNotificationSuccess = vi.fn();
 
         wrapper.vm.resendMail();
         await flushPromises();
 
         expect(resendMail).toHaveBeenCalledOnce();
+        expect(wrapper.vm.createNotificationSuccess).toHaveBeenCalledOnce();
         expect(wrapper.vm.archive.transportState).toBe('resent');
         expect(wrapper.find('.frosh-mail-archive__detail-error').exists()).toBe(
             true
@@ -435,6 +437,7 @@ describe('failed mails on the detail page', () => {
         );
         wrappers.push(wrapper);
         await flushPromises();
+        wrapper.vm.createNotificationSuccess = vi.fn();
 
         wrapper.vm.resendMail();
         await Promise.resolve();
