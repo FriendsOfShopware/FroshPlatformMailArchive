@@ -36,6 +36,12 @@ Component.extend(
                 return [Criteria.multi('OR', customerFilters)];
             },
 
+            emptyStateTitle() {
+                return this.$tc(
+                    'frosh-mail-archive.relatedMails.emptyCustomer'
+                );
+            },
+
             fullArchiveRoute() {
                 return {
                     name: 'frosh.mail.archive.list',
