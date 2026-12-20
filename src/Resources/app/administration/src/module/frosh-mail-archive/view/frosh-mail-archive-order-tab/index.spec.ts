@@ -24,6 +24,7 @@ async function mountTab(
             global: {
                 provide: {
                     repositoryFactory: { create: () => ({ search }) },
+                    froshMailArchiveService: { resendMail: vi.fn() },
                 },
                 stubs: {
                     'sw-card': {

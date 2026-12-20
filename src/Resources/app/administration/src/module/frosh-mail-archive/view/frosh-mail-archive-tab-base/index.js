@@ -1,6 +1,6 @@
 import template from './frosh-mail-archive-tab-base.html.twig';
 
-const { Component } = Shopware;
+const { Component, Mixin } = Shopware;
 const { Criteria } = Shopware.Data;
 
 /**
@@ -12,12 +12,15 @@ const { Criteria } = Shopware.Data;
 Component.register('frosh-mail-archive-tab-base', {
     template,
 
-    inject: ['repositoryFactory', 'acl'],
+    inject: ['repositoryFactory', 'acl', 'froshMailArchiveService'],
+
+    mixins: [Mixin.getByName('notification')],
 
     data() {
         return {
             mails: null,
-            isLoading: false,
+            isLoadingMails: false,
+            isResending: false,
             loadFailed: false,
             page: 1,
             limit: 10,
@@ -41,6 +44,14 @@ Component.register('frosh-mail-archive-tab-base', {
 
         mailArchiveRepository() {
             return this.repositoryFactory.create('frosh_mail_archive');
+        },
+
+        isLoading() {
+            return this.isLoadingMails || this.isResending;
+        },
+
+        canResend() {
+            return this.acl.can('frosh_mail_archive:resend');
         },
 
         // Only the customer tab lists mails from different orders.
@@ -144,7 +155,7 @@ Component.register('frosh-mail-archive-tab-base', {
 
     methods: {
         async loadMails() {
-            this.isLoading = true;
+            this.isLoadingMails = true;
             this.loadFailed = false;
 
             try {
@@ -155,7 +166,7 @@ Component.register('frosh-mail-archive-tab-base', {
                 this.mails = null;
                 this.loadFailed = true;
             } finally {
-                this.isLoading = false;
+                this.isLoadingMails = false;
             }
         },
 
@@ -167,6 +178,38 @@ Component.register('frosh-mail-archive-tab-base', {
 
         translateState(state) {
             return this.$t(`frosh-mail-archive.state.${state}`);
+        },
+
+        async resendMail(item) {
+            if (this.isLoading || !this.canResend) {
+                return;
+            }
+
+            this.isResending = true;
+
+            try {
+                await this.froshMailArchiveService.resendMail(item.id);
+                this.createNotificationSuccess({
+                    title: this.$t(
+                        'frosh-mail-archive.detail.resend-success-notification.title'
+                    ),
+                    message: this.$t(
+                        'frosh-mail-archive.detail.resend-success-notification.message'
+                    ),
+                });
+            } catch {
+                this.createNotificationError({
+                    title: this.$t(
+                        'frosh-mail-archive.detail.resend-error-notification.title'
+                    ),
+                    message: this.$t(
+                        'frosh-mail-archive.detail.resend-error-notification.message'
+                    ),
+                });
+            } finally {
+                await this.loadMails();
+                this.isResending = false;
+            }
         },
 
         // A resent mail is archived without an order; the mail it was resent from has it.
