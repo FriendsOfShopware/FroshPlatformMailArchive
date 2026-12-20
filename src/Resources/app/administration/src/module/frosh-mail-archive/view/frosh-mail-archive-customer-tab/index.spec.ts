@@ -110,7 +110,14 @@ function customerFilter(email: string | null, customerId = 'customer') {
                     value: customerId,
                 },
                 ...(email
-                    ? [{ type: 'contains', field: 'receiver', value: email }]
+                    ? [
+                          { type: 'contains', field: 'receiver', value: email },
+                          {
+                              type: 'contains',
+                              field: 'sourceMail.receiver',
+                              value: email,
+                          },
+                      ]
                     : []),
             ],
         },
@@ -122,7 +129,7 @@ describe('customer mail archive tab', () => {
         Shopware.Locale.extend('en-GB', enGB);
     });
 
-    it('finds original and resent mails by customer ID or email, newest first', async () => {
+    it('matches the original recipient even when a resend goes to another address', async () => {
         const { search } = await mountTab('a@b.de');
 
         const criteria = lastCriteria(search);

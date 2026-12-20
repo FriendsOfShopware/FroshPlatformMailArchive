@@ -11,7 +11,18 @@ Shopware.Component.register('frosh-mail-archive-recipients', {
         },
     },
 
+    computed: {
+        recipientTitle() {
+            return Object.keys(this.recipients).join(', ');
+        },
+    },
+
     methods: {
+        recipientPrefix(name, index) {
+            const separator = index === 0 ? '' : ', ';
+            return name ? `${separator}${name} ` : separator;
+        },
+
         mailto(address) {
             return `mailto:${encodeURIComponent(address).replace(/%40/g, '@')}`;
         },

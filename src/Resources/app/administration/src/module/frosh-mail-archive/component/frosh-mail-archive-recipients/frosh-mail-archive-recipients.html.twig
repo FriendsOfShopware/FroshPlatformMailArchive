@@ -1,9 +1,9 @@
 <span
     class="sw-data-grid__cell-value"
-    :title="Object.keys(recipients).join(', ')"
+    :title="recipientTitle"
 >
     <span
         v-for="(name, address, index) in recipients"
         :key="address"
-    >{{ index ? ', ' : '' }}{{ name ? name + ' ' : '' }}&lt;<a :href="mailto(address)">{{ address }}</a>&gt;</span>
+    >{{ recipientPrefix(name, index) }}&lt;<a :href="mailto(address)">{{ address }}</a>&gt;</span>
 </span>

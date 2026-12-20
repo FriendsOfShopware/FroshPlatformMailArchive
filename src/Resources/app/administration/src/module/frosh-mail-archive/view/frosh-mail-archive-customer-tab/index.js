@@ -26,11 +26,10 @@ Component.extend(
                 ];
 
                 if (this.customer.email) {
+                    const email = JSON.stringify(this.customer.email);
                     customerFilters.push(
-                        Criteria.contains(
-                            'receiver',
-                            JSON.stringify(this.customer.email)
-                        )
+                        Criteria.contains('receiver', email),
+                        Criteria.contains('sourceMail.receiver', email)
                     );
                 }
 
