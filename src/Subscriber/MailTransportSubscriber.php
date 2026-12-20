@@ -65,7 +65,7 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
         $context = new Context(new SystemSource());
         $archiveId = $this->getArchiveIdByMessage($message);
 
-        if (!$archiveId || !$this->isArchiveCommitted($archiveId, $newState)) {
+        if (!$archiveId || !$this->isArchiveVisible($archiveId, $newState)) {
             return;
         }
 
@@ -84,16 +84,24 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
      * before that transaction commits or after it rolled back; updating the entry then fails after the mail was
      * sent, and the message queue retries and sends it again.
      */
-    private function isArchiveCommitted(string $archiveId, string $newState): bool
+    private function isArchiveVisible(string $archiveId, string $newState): bool
     {
         $logContext = ['archiveId' => $archiveId, 'transportState' => $newState];
+        $sql = 'SELECT 1 FROM `' . MailArchiveDefinition::ENTITY_NAME . '` WHERE `id` = :id';
+        $params = ['id' => Uuid::fromHexToBytes($archiveId)];
+        $inTransaction = $this->connection->isTransactionActive();
 
         try {
-            // A locking read waits until the sending transaction ends. MariaDB has no FOR SHARE.
-            $exists = $this->connection->transactional(static fn (Connection $connection): bool => $connection->fetchOne(
-                'SELECT 1 FROM `' . MailArchiveDefinition::ENTITY_NAME . '` WHERE `id` = :id FOR UPDATE',
-                ['id' => Uuid::fromHexToBytes($archiveId)],
-            ) !== false);
+            if ($inTransaction) {
+                // A locking read can see a newer row than the DAL's snapshot. A plain read
+                // uses the same snapshot as the DAL and still sees a synchronous send's own insert.
+                $exists = $this->connection->fetchOne($sql, $params) !== false;
+            } else {
+                // Wait for the sending transaction before the DAL starts its own transaction.
+                $exists = $this->connection->transactional(
+                    static fn (Connection $connection): bool => $connection->fetchOne($sql . ' FOR UPDATE', $params) !== false,
+                );
+            }
         } catch (LockWaitTimeoutException $exception) {
             $this->logger->warning(
                 'Mail archive {archiveId} stayed locked by the sending transaction, transport state "{transportState}" is not stored.',
@@ -105,7 +113,9 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
 
         if (!$exists) {
             $this->logger->warning(
-                'Mail archive {archiveId} does not exist, the sending transaction was rolled back. Transport state "{transportState}" is not stored.',
+                $inTransaction
+                    ? 'Mail archive {archiveId} is not visible in the current transaction. Transport state "{transportState}" is not stored.'
+                    : 'Mail archive {archiveId} does not exist, the sending transaction was rolled back. Transport state "{transportState}" is not stored.',
                 $logContext,
             );
         }
