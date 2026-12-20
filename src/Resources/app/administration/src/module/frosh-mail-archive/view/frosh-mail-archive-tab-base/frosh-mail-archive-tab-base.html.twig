@@ -61,10 +61,10 @@
                 {{ translateState(item.transportState) }}
             </template>
 
-            <template #column-order="{ item }">
+            <template #column-order="{ item, column }">
                 <router-link
                     v-if="mailOrder(item)"
-                    :to="{ name: 'sw.order.detail', params: { id: mailOrder(item).id } }"
+                    :to="{ name: column.routerLink, params: { id: mailOrder(item).id } }"
                 >
                     {{ mailOrder(item).orderNumber }}
                 </router-link>

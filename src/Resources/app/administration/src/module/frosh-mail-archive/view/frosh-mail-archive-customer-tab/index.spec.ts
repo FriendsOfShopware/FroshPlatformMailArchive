@@ -55,14 +55,41 @@ async function mountTab(
     return { wrapper, search };
 }
 
+async function renderColumn(
+    property: 'order' | 'flow',
+    mails: Record<string, unknown>[]
+) {
+    const search = vi.fn(async () =>
+        Object.assign(mails, { total: mails.length })
+    );
+    const { wrapper } = await mountTab('a@b.de', search, {
+        'sw-entity-listing': {
+            props: ['items', 'columns'],
+            template: `
+                <div>
+                    <div v-for="item in items" :key="item.id" class="cell">
+                        <slot
+                            name="column-${property}"
+                            :item="item"
+                            :column="columns.find((column) => column.property === '${property}')"
+                        />
+                    </div>
+                </div>`,
+        },
+        'router-link': {
+            name: 'router-link',
+            props: ['to'],
+            template: '<a><slot /></a>',
+        },
+    });
+
+    return wrapper.findAll('.cell');
+}
+
 function lastCriteria(search: ReturnType<typeof vi.fn>) {
-    return (search.mock.calls as unknown[][]).at(-1)?.[0] as {
-        page: number;
-        limit: number;
-        filters: unknown[];
-        sortings: unknown[];
-        associations: { association: string }[];
-    };
+    return search.mock.calls.at(-1)?.[0] as InstanceType<
+        typeof Shopware.Data.Criteria
+    >;
 }
 
 function customerFilter(email: string) {
@@ -139,149 +166,101 @@ describe('customer mail archive tab', () => {
         ).toBe(true);
     });
 
-    it('loads the flow that sent each mail and its order', async () => {
-        const { search } = await mountTab('a@b.de');
+    const orderAssociations = {
+        order: expect.any(Object),
+        sourceMail: expect.objectContaining({
+            associations: { order: expect.any(Object) },
+        }),
+    };
 
-        expect(
-            lastCriteria(search).associations.map(
-                ({ association }) => association
-            )
-        ).toEqual(['flow', 'order', 'sourceMail']);
-    });
+    /**
+     * @behavior
+     * @see https://github.com/FriendsOfShopware/FroshPlatformMailArchive/pull/188#discussion_r4948218027
+     * @seeException The permission rules and review belong to this plugin.
+     */
+    it.each([
+        {
+            permissions: ['order:read', 'flow:read'],
+            associations: { ...orderAssociations, flow: expect.any(Object) },
+            columns: ['order', 'flow'],
+        },
+        {
+            permissions: ['order:read'],
+            associations: orderAssociations,
+            columns: ['order'],
+        },
+        {
+            permissions: ['flow:read'],
+            associations: { flow: expect.any(Object) },
+            columns: ['flow'],
+        },
+        { permissions: [], associations: {}, columns: [] },
+    ])(
+        'loads and shows only the allowed relations with $permissions',
+        async ({ permissions, associations, columns }) => {
+            setAclRoles(['frosh_mail_archive:read', ...permissions]);
+            const { wrapper, search } = await mountTab(
+                'a@b.de',
+                createSearch(1)
+            );
 
-    it('shows the order before the flow', async () => {
-        const { wrapper } = await mountTab('a@b.de', createSearch(1));
+            expect(lastCriteria(search).parse().associations ?? {}).toEqual(
+                associations
+            );
+            const listing = wrapper.findComponent({
+                name: 'sw-entity-listing',
+            });
+            const actual = listing.props('columns') as { property: string }[];
+            expect(actual.map(({ property }) => property)).toEqual([
+                'createdAt',
+                'subject',
+                'transportState',
+                ...columns,
+            ]);
+        }
+    );
 
-        expect(
-            (
-                wrapper
-                    .findComponent({ name: 'sw-entity-listing' })
-                    .props('columns') as { property: string }[]
-            ).map(({ property }) => property)
-        ).toEqual(['createdAt', 'subject', 'transportState', 'order', 'flow']);
-    });
-
-    it('leaves out the order for users who may not read orders', async () => {
-        setAclRoles(['frosh_mail_archive:read', 'flow:read']);
-        const { wrapper, search } = await mountTab('a@b.de', createSearch(1));
-
-        expect(
-            lastCriteria(search).associations.map(
-                ({ association }) => association
-            )
-        ).toEqual(['flow']);
-        expect(
-            (
-                wrapper
-                    .findComponent({ name: 'sw-entity-listing' })
-                    .props('columns') as { property: string }[]
-            ).map(({ property }) => property)
-        ).not.toContain('order');
-    });
-
-    it('links the order of a mail, or for a resent mail the order of the mail it was resent from', async () => {
-        const mails = Object.assign(
-            [
-                { id: 'sent', order: { id: 'first', orderNumber: '10001' } },
-                {
-                    id: 'resent',
-                    order: null,
-                    sourceMail: {
-                        order: { id: 'second', orderNumber: '10002' },
-                    },
-                },
-                { id: 'no-order', order: null, sourceMail: null },
-            ],
-            { total: 3 }
-        );
-        const { wrapper } = await mountTab(
-            'a@b.de',
-            vi.fn(async () => mails),
+    /** @characterization */
+    it('links each order number and falls back to the original order for resends', async () => {
+        const [sent, resent, unrelated] = await renderColumn('order', [
+            { id: 'sent', order: { id: 'first', orderNumber: '10001' } },
             {
-                'sw-entity-listing': {
-                    props: ['items', 'columns'],
-                    template: `
-                        <div>
-                            <div v-for="item in items" :key="item.id" class="order-cell">
-                                <slot
-                                    name="column-order"
-                                    :item="item"
-                                    :column="columns.find((column) => column.property === 'order')"
-                                />
-                            </div>
-                        </div>`,
-                },
-                'router-link': {
-                    name: 'router-link',
-                    props: ['to'],
-                    template: '<a><slot /></a>',
-                },
-            }
-        );
+                id: 'resent',
+                order: null,
+                sourceMail: { order: { id: 'second', orderNumber: '10002' } },
+            },
+            { id: 'no-order', order: null, sourceMail: null },
+        ]);
 
-        const links = wrapper
-            .findAll('.order-cell')
-            .map((cell) => cell.findComponent({ name: 'router-link' }));
-        expect(links[0].props('to')).toEqual({
+        const directLink = sent.findComponent({ name: 'router-link' });
+        expect(directLink.text()).toBe('10001');
+        expect(directLink.props('to')).toEqual({
             name: 'sw.order.detail',
             params: { id: 'first' },
         });
-        expect(links[1].text()).toBe('10002');
-        expect(links[2].exists()).toBe(false);
-    });
 
-    it('leaves out the flow for users who may not read flows', async () => {
-        setAclRoles(['frosh_mail_archive:read']);
-        const { wrapper, search } = await mountTab('a@b.de', createSearch(1));
+        const sourceLink = resent.findComponent({ name: 'router-link' });
+        expect(sourceLink.text()).toBe('10002');
+        expect(sourceLink.props('to')).toEqual({
+            name: 'sw.order.detail',
+            params: { id: 'second' },
+        });
 
-        expect(lastCriteria(search).associations).toEqual([]);
-        expect(
-            (
-                wrapper
-                    .findComponent({ name: 'sw-entity-listing' })
-                    .props('columns') as { property: string }[]
-            ).map(({ property }) => property)
-        ).toEqual(['createdAt', 'subject', 'transportState']);
+        expect(unrelated.text()).toBe('');
+        expect(unrelated.findComponent({ name: 'router-link' }).exists()).toBe(
+            false
+        );
     });
 
     it('links the flow that sent a mail and leaves the cell empty for mails without one', async () => {
-        const mails = Object.assign(
-            [
-                {
-                    id: 'sent-by-flow',
-                    flowId: 'flow',
-                    flow: { name: 'Order placed' },
-                },
-                { id: 'sent-manually', flowId: null, flow: null },
-            ],
-            { total: 2 }
-        );
-        const { wrapper } = await mountTab(
-            'a@b.de',
-            vi.fn(async () => mails),
+        const [sentByFlow, sentManually] = await renderColumn('flow', [
             {
-                'sw-entity-listing': {
-                    props: ['items', 'columns'],
-                    template: `
-                        <div>
-                            <div v-for="item in items" :key="item.id" class="flow-cell">
-                                <slot
-                                    name="column-flow"
-                                    :item="item"
-                                    :column="columns.find((column) => column.property === 'flow')"
-                                />
-                            </div>
-                        </div>`,
-                },
-                'router-link': {
-                    name: 'router-link',
-                    props: ['to'],
-                    template: '<a><slot /></a>',
-                },
-            }
-        );
-
-        const [sentByFlow, sentManually] = wrapper.findAll('.flow-cell');
+                id: 'sent-by-flow',
+                flowId: 'flow',
+                flow: { name: 'Order placed' },
+            },
+            { id: 'sent-manually', flowId: null, flow: null },
+        ]);
         const link = sentByFlow.findComponent({ name: 'router-link' });
         expect(link.text()).toBe('Order placed');
         expect(link.props('to')).toEqual({
