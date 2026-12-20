@@ -12,6 +12,19 @@ function createSearch(total = 0) {
     return vi.fn(async () => ({ total, length: total }));
 }
 
+function orderFilter(orderId: string) {
+    return [
+        {
+            type: 'multi',
+            operator: 'OR',
+            queries: [
+                { type: 'equals', field: 'orderId', value: orderId },
+                { type: 'equals', field: 'sourceMail.orderId', value: orderId },
+            ],
+        },
+    ];
+}
+
 async function mountTab(
     search: ReturnType<typeof vi.fn> = createSearch(),
     attrs: Record<string, unknown> = {}
@@ -27,6 +40,7 @@ async function mountTab(
                     froshMailArchiveService: { resendMail: vi.fn() },
                 },
                 stubs: {
+                    'frosh-mail-archive-recipients': true,
                     'sw-card': {
                         name: 'sw-card',
                         props: ['title', 'isLoading'],
@@ -71,13 +85,11 @@ describe('order mail archive tab', () => {
         Shopware.Locale.extend('en-GB', enGB);
     });
 
-    it('finds the mails that belong to the order and shows the newest first', async () => {
+    it('finds original and resent mails for the order, newest first', async () => {
         const { search } = await mountTab();
 
         const criteria = lastCriteria(search);
-        expect(criteria.filters).toEqual([
-            { type: 'equals', field: 'orderId', value: 'order' },
-        ]);
+        expect(criteria.filters).toEqual(orderFilter('order'));
         expect(criteria.sortings).toEqual([
             { field: 'createdAt', order: 'DESC', naturalSorting: false },
         ]);
@@ -94,7 +106,7 @@ describe('order mail archive tab', () => {
         expect(lastCriteria(search).parse().associations).toEqual({
             flow: expect.any(Object),
         });
-        expect(wrapper.text()).not.toContain(snippets.empty);
+        expect(wrapper.text()).not.toContain(snippets.emptyOrder);
     });
 
     it('says that the order has no archived mails', async () => {
@@ -103,7 +115,7 @@ describe('order mail archive tab', () => {
         expect(wrapper.findComponent({ name: 'sw-card' }).props('title')).toBe(
             snippets.title
         );
-        expect(wrapper.text()).toContain(snippets.empty);
+        expect(wrapper.text()).toContain(snippets.emptyOrder);
     });
 
     it('starts at the first page again when another order is opened', async () => {
@@ -117,9 +129,7 @@ describe('order mail archive tab', () => {
 
         const criteria = lastCriteria(search);
         expect(criteria.page).toBe(1);
-        expect(criteria.filters).toEqual([
-            { type: 'equals', field: 'orderId', value: 'other' },
-        ]);
+        expect(criteria.filters).toEqual(orderFilter('other'));
     });
 
     it('opens the full archive without narrowing it down', async () => {

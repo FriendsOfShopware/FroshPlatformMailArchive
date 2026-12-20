@@ -1,5 +1,6 @@
 import './page/frosh-mail-archive-index/index.js';
 import './page/frosh-mail-archive-detail/index.js';
+import './component/frosh-mail-archive-recipients/index.js';
 import './component/frosh-mail-resend-history/index.js';
 import './view/frosh-mail-archive-customer-tab/index.js';
 import './view/frosh-mail-archive-order-tab/index.js';

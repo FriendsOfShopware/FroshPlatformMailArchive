@@ -22,14 +22,14 @@ Component.extend(
             mailFilters() {
                 const customerFilters = [
                     Criteria.equals('customerId', this.customer.id),
+                    Criteria.equals('sourceMail.customerId', this.customer.id),
                 ];
 
                 if (this.customer.email) {
+                    const email = JSON.stringify(this.customer.email);
                     customerFilters.push(
-                        Criteria.contains(
-                            'receiver',
-                            JSON.stringify(this.customer.email)
-                        )
+                        Criteria.contains('receiver', email),
+                        Criteria.contains('sourceMail.receiver', email)
                     );
                 }
 
@@ -39,6 +39,12 @@ Component.extend(
             // Loading the order without the privilege to read orders fails the whole search.
             showOrders() {
                 return this.acl.can('order:read');
+            },
+
+            emptyStateTitle() {
+                return this.$tc(
+                    'frosh-mail-archive.relatedMails.emptyCustomer'
+                );
             },
 
             fullArchiveRoute() {
