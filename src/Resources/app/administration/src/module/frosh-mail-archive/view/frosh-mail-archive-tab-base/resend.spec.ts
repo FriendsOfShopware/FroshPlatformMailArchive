@@ -63,7 +63,7 @@ async function mountActions(component: string, props: Record<string, unknown>) {
         },
         'createNotification'
     );
-    return { wrapper, search, resendMail, notify };
+    return { wrapper, items, search, resendMail, notify };
 }
 
 /**
@@ -100,12 +100,12 @@ describe.each([
 
     /** @behavior */
     it('resends only the selected mail once and refreshes after dispatch', async () => {
-        const { wrapper, resendMail, search, notify } = await mountActions(
-            component,
-            props
-        );
+        const { wrapper, items, resendMail, search, notify } =
+            await mountActions(component, props);
         const sending = Promise.withResolvers<void>();
+        const refresh = Promise.withResolvers<typeof items>();
         resendMail.mockReturnValueOnce(sending.promise);
+        search.mockReturnValueOnce(refresh.promise);
         const action = wrapper.get('[data-id="second"]').get(resendAction);
 
         expect(action.text()).toContain(archive.list.actions.resendAction);
@@ -124,7 +124,15 @@ describe.each([
             ...archive.detail['resend-success-notification'],
         });
         expect(search).toHaveBeenCalledTimes(2);
-        expect(action.attributes('disabled')).toBeUndefined();
+        expect(wrapper.findAll(`${resendAction}:disabled`)).toHaveLength(
+            items.length
+        );
+
+        refresh.resolve(items);
+        await flushPromises();
+        expect(wrapper.findAll(`${resendAction}:enabled`)).toHaveLength(
+            items.length
+        );
     });
 
     /**
