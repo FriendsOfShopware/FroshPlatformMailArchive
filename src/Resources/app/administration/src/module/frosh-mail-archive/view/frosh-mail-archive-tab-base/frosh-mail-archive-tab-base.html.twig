@@ -62,14 +62,7 @@
             </template>
 
             <template #column-receiver="{ item }">
-                <span
-                    v-for="(name, address) in item.receiver"
-                    :key="address"
-                    class="frosh-mail-archive-tab-base__receiver"
-                >
-                    <template v-if="name">{{ name }}</template>
-                    &lt;<a :href="`mailto:${address}`">{{ address }}</a>&gt;
-                </span>
+                <frosh-mail-archive-recipients :recipients="item.receiver" />
             </template>
 
             <template #column-order="{ item, column }">

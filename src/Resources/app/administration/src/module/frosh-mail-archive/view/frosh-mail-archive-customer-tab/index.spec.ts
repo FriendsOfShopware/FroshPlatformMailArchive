@@ -28,6 +28,7 @@ async function mountTab(
                     froshMailArchiveService: { resendMail: vi.fn() },
                 },
                 stubs: {
+                    'frosh-mail-archive-recipients': true,
                     'sw-card': {
                         template: '<div><slot /><slot name="grid" /></div>',
                     },
@@ -96,19 +97,21 @@ function lastCriteria(search: ReturnType<typeof vi.fn>) {
     >;
 }
 
-function customerFilter(email: string) {
+function customerFilter(email: string | null, customerId = 'customer') {
     return [
         {
             type: 'multi',
             operator: 'OR',
             queries: [
-                { type: 'equals', field: 'customerId', value: 'customer' },
+                { type: 'equals', field: 'customerId', value: customerId },
                 {
                     type: 'equals',
                     field: 'sourceMail.customerId',
-                    value: 'customer',
+                    value: customerId,
                 },
-                { type: 'contains', field: 'receiver', value: email },
+                ...(email
+                    ? [{ type: 'contains', field: 'receiver', value: email }]
+                    : []),
             ],
         },
     ];
@@ -119,7 +122,7 @@ describe('customer mail archive tab', () => {
         Shopware.Locale.extend('en-GB', enGB);
     });
 
-    it('finds mails by customer id, by the customer id of the mail they were resent from or by the customer email and shows the newest first', async () => {
+    it('finds original and resent mails by customer ID or email, newest first', async () => {
         const { search } = await mountTab('a@b.de');
 
         const criteria = lastCriteria(search);
@@ -141,22 +144,14 @@ describe('customer mail archive tab', () => {
     it('only searches by customer id when the customer has no email', async () => {
         const { search } = await mountTab(null);
 
-        expect(lastCriteria(search).filters).toEqual([
-            {
-                type: 'multi',
-                operator: 'OR',
-                queries: [
-                    { type: 'equals', field: 'customerId', value: 'customer' },
-                    {
-                        type: 'equals',
-                        field: 'sourceMail.customerId',
-                        value: 'customer',
-                    },
-                ],
-            },
-        ]);
+        expect(lastCriteria(search).filters).toEqual(customerFilter(null));
     });
 
+    /**
+     * @behavior
+     * @see https://github.com/FriendsOfShopware/FroshPlatformMailArchive/pull/189
+     * @seeException The empty state is defined in the plugin repository.
+     */
     it('says that the customer has no archived mails', async () => {
         const { wrapper } = await mountTab('a@b.de');
 
@@ -235,6 +230,7 @@ describe('customer mail archive tab', () => {
                 'createdAt',
                 'subject',
                 'transportState',
+                'receiver',
                 ...columns,
             ]);
         }
@@ -346,21 +342,9 @@ describe('customer mail archive tab', () => {
         await flushPromises();
 
         expect(search.mock.calls.length).toBe(callsBefore + 1);
-        expect(lastCriteria(search).filters).toEqual([
-            {
-                type: 'multi',
-                operator: 'OR',
-                queries: [
-                    { type: 'equals', field: 'customerId', value: 'other' },
-                    {
-                        type: 'equals',
-                        field: 'sourceMail.customerId',
-                        value: 'other',
-                    },
-                    { type: 'contains', field: 'receiver', value: '"a@b.de"' },
-                ],
-            },
-        ]);
+        expect(lastCriteria(search).filters).toEqual(
+            customerFilter('"a@b.de"', 'other')
+        );
     });
 
     it('shows an error instead of an empty card when the first search fails', async () => {

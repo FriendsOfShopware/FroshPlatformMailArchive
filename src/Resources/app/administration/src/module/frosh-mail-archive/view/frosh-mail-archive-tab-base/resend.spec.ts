@@ -29,6 +29,7 @@ async function mountActions(component: string, props: Record<string, unknown>) {
                 froshMailArchiveService: { resendMail },
             },
             stubs: {
+                'frosh-mail-archive-recipients': true,
                 'sw-card': {
                     template: '<div><slot name="grid" /></div>',
                 },
