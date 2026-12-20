@@ -89,6 +89,10 @@
                     @click="resendMail(item)"
                 >
                     {{ $t('frosh-mail-archive.list.actions.resendAction') }}
+                    <small v-for="(_, address) in item.receiver" :key="address">
+                        <br>
+                        {{ address }}
+                    </small>
                 </sw-context-menu-item>
             </template>
 

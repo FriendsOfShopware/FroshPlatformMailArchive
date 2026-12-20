@@ -19,7 +19,8 @@ Component.register('frosh-mail-archive-tab-base', {
     data() {
         return {
             mails: null,
-            isLoading: false,
+            isLoadingMails: false,
+            isResending: false,
             loadFailed: false,
             page: 1,
             limit: 10,
@@ -43,6 +44,10 @@ Component.register('frosh-mail-archive-tab-base', {
 
         mailArchiveRepository() {
             return this.repositoryFactory.create('frosh_mail_archive');
+        },
+
+        isLoading() {
+            return this.isLoadingMails || this.isResending;
         },
 
         canResend() {
@@ -150,7 +155,7 @@ Component.register('frosh-mail-archive-tab-base', {
 
     methods: {
         async loadMails() {
-            this.isLoading = true;
+            this.isLoadingMails = true;
             this.loadFailed = false;
 
             try {
@@ -161,7 +166,7 @@ Component.register('frosh-mail-archive-tab-base', {
                 this.mails = null;
                 this.loadFailed = true;
             } finally {
-                this.isLoading = false;
+                this.isLoadingMails = false;
             }
         },
 
@@ -180,7 +185,7 @@ Component.register('frosh-mail-archive-tab-base', {
                 return;
             }
 
-            this.isLoading = true;
+            this.isResending = true;
 
             try {
                 await this.froshMailArchiveService.resendMail(item.id);
@@ -203,6 +208,7 @@ Component.register('frosh-mail-archive-tab-base', {
                 });
             } finally {
                 await this.loadMails();
+                this.isResending = false;
             }
         },
 

@@ -12,9 +12,13 @@ const archive = enGB['frosh-mail-archive'];
 const resendAction = '.frosh-mail-archive-tab-base__resend-action';
 
 async function mountActions(component: string, props: Record<string, unknown>) {
-    const items = Object.assign([{ id: 'first' }, { id: 'second' }], {
-        total: 2,
-    });
+    const items = Object.assign(
+        [
+            { id: 'first', receiver: { 'first@example.com': '' } },
+            { id: 'second', receiver: { 'original@example.com': 'Customer' } },
+        ],
+        { total: 2 }
+    );
     const search = vi.fn().mockResolvedValue(items);
     const resendMail = vi.fn().mockResolvedValue(undefined);
     const wrapper = await mountShopwareComponent(component, {
@@ -29,6 +33,8 @@ async function mountActions(component: string, props: Record<string, unknown>) {
                     template: '<div><slot name="grid" /></div>',
                 },
                 'sw-entity-listing': {
+                    name: 'sw-entity-listing',
+                    emits: ['page-change'],
                     props: ['items'],
                     template: `
                         <div>
@@ -102,7 +108,8 @@ describe.each([
         resendMail.mockReturnValueOnce(sending.promise);
         const action = wrapper.get('[data-id="second"]').get(resendAction);
 
-        expect(action.text()).toBe(archive.list.actions.resendAction);
+        expect(action.text()).toContain(archive.list.actions.resendAction);
+        expect(action.text()).toContain('original@example.com');
         await Promise.all([action.trigger('click'), action.trigger('click')]);
         expect(action.attributes('disabled')).toBeDefined();
         expect(resendMail).toHaveBeenCalledExactlyOnceWith('second');
@@ -118,6 +125,38 @@ describe.each([
         });
         expect(search).toHaveBeenCalledTimes(2);
         expect(action.attributes('disabled')).toBeUndefined();
+    });
+
+    /**
+     * @regression
+     * @see https://github.com/FriendsOfShopware/FroshPlatformMailArchive/pull/186
+     * @seeException The resend action is specific to this plugin.
+     */
+    it('keeps resend disabled when another page loads during dispatch', async () => {
+        const { wrapper, resendMail, search } = await mountActions(
+            component,
+            props
+        );
+        const sending = Promise.withResolvers<void>();
+        resendMail.mockReturnValueOnce(sending.promise);
+        await wrapper.get(resendAction).trigger('click');
+
+        wrapper
+            .getComponent({ name: 'sw-entity-listing' })
+            .vm.$emit('page-change', { page: 2, limit: 10 });
+        await flushPromises();
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(wrapper.get(resendAction).attributes('disabled')).toBeDefined();
+
+        sending.resolve();
+        await flushPromises();
+        expect(search).toHaveBeenCalledTimes(3);
+        expect(search).toHaveBeenLastCalledWith(
+            expect.objectContaining({ page: 2 })
+        );
+        expect(
+            wrapper.get(resendAction).attributes('disabled')
+        ).toBeUndefined();
     });
 
     /** @behavior */
