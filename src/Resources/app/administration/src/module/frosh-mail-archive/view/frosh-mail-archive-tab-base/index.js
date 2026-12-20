@@ -176,6 +176,10 @@ Component.register('frosh-mail-archive-tab-base', {
         },
 
         async resendMail(item) {
+            if (this.isLoading || !this.canResend) {
+                return;
+            }
+
             this.isLoading = true;
 
             try {
@@ -197,9 +201,9 @@ Component.register('frosh-mail-archive-tab-base', {
                         'frosh-mail-archive.detail.resend-error-notification.message'
                     ),
                 });
+            } finally {
+                await this.loadMails();
             }
-
-            await this.loadMails();
         },
 
         // A resent mail is archived without an order; the mail it was resent from has it.

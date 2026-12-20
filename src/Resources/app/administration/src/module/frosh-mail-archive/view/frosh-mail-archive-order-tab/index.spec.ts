@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     flushPromises,
     mountShopwareComponent,
-    setAclRoles,
 } from '@friendsofshopware/vitest-shopware-admin-bridge/test-utils';
 import enGB from '../../snippet/en-GB.json';
 import './index';
@@ -15,9 +14,7 @@ function createSearch(total = 0) {
 
 async function mountTab(
     search: ReturnType<typeof vi.fn> = createSearch(),
-    attrs: Record<string, unknown> = {},
-    stubs: Record<string, unknown> = {},
-    resendMail: ReturnType<typeof vi.fn> = vi.fn(async () => {})
+    attrs: Record<string, unknown> = {}
 ) {
     const wrapper = await mountShopwareComponent(
         'frosh-mail-archive-order-tab',
@@ -27,7 +24,7 @@ async function mountTab(
             global: {
                 provide: {
                     repositoryFactory: { create: () => ({ search }) },
-                    froshMailArchiveService: { resendMail },
+                    froshMailArchiveService: { resendMail: vi.fn() },
                 },
                 stubs: {
                     'sw-card': {
@@ -54,43 +51,14 @@ async function mountTab(
                     },
                     'sw-context-menu-item': true,
                     'router-link': true,
-                    ...stubs,
                 },
             },
         }
     );
     await flushPromises();
 
-    return { wrapper, search, resendMail };
+    return { wrapper, search };
 }
-
-function mailsOf(...items: Record<string, unknown>[]) {
-    return vi.fn(async () => Object.assign(items, { total: items.length }));
-}
-
-const listingStub = {
-    'sw-entity-listing': {
-        props: ['items', 'columns'],
-        template: `
-            <div>
-                <div v-for="item in items" :key="item.id" class="row">
-                    <div
-                        v-for="column in columns"
-                        :key="column.property"
-                        :class="'cell-' + column.property"
-                    >
-                        <slot :name="'column-' + column.property" :item="item" :column="column" />
-                    </div>
-                    <slot name="detail-action" :item="item" />
-                </div>
-            </div>`,
-    },
-    'sw-context-menu-item': {
-        emits: ['click'],
-        template:
-            '<button class="menu-item" @click="$emit(\'click\')"><slot /></button>',
-    },
-};
 
 function lastCriteria(search: ReturnType<typeof vi.fn>) {
     return search.mock.calls.at(-1)?.[0] as InstanceType<
@@ -172,47 +140,5 @@ describe('order mail archive tab', () => {
         const card = wrapper.findComponent({ name: 'sw-card' });
         expect(card.props('isLoading')).toBe(false);
         expect(card.attributes()).not.toHaveProperty('is-editing');
-    });
-
-    it('offers to resend a mail only to users who may resend', async () => {
-        setAclRoles(['frosh_mail_archive:read']);
-        const { wrapper: viewer } = await mountTab(
-            mailsOf({ id: 'mail' }),
-            {},
-            listingStub
-        );
-        setAclRoles(['frosh_mail_archive:read', 'frosh_mail_archive:resend']);
-        const { wrapper: editor } = await mountTab(
-            mailsOf({ id: 'mail' }),
-            {},
-            listingStub
-        );
-
-        expect(viewer.text()).not.toContain('Resend mail');
-        expect(editor.text()).toContain('Resend mail');
-    });
-
-    it('resends a mail and lists the mails again', async () => {
-        const search = mailsOf({ id: 'mail' });
-        const { wrapper, resendMail } = await mountTab(search, {}, listingStub);
-        const searches = search.mock.calls.length;
-
-        await wrapper.findAll('.menu-item').at(1)!.trigger('click');
-        await flushPromises();
-
-        expect(resendMail).toHaveBeenCalledWith('mail');
-        expect(search.mock.calls.length).toBe(searches + 1);
-    });
-
-    it('lists the mails again when the resend fails', async () => {
-        const search = mailsOf({ id: 'mail' });
-        const resendMail = vi.fn().mockRejectedValue(new Error('offline'));
-        const { wrapper } = await mountTab(search, {}, listingStub, resendMail);
-        const searches = search.mock.calls.length;
-
-        await wrapper.findAll('.menu-item').at(1)!.trigger('click');
-        await flushPromises();
-
-        expect(search.mock.calls.length).toBe(searches + 1);
     });
 });

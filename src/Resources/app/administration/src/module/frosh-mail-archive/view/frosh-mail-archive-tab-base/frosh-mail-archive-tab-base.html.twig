@@ -85,6 +85,7 @@
                 <sw-context-menu-item
                     v-if="canResend"
                     class="frosh-mail-archive-tab-base__resend-action"
+                    :disabled="isLoading"
                     @click="resendMail(item)"
                 >
                     {{ $t('frosh-mail-archive.list.actions.resendAction') }}
