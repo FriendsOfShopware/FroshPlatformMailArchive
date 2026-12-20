@@ -41,6 +41,7 @@ async function mountTab(
                     'sw-alert': { template: '<div><slot /></div>' },
                     'sw-entity-listing': {
                         name: 'sw-entity-listing',
+                        props: ['columns'],
                         template: '<div />',
                     },
                     'sw-empty-state': {
@@ -59,11 +60,9 @@ async function mountTab(
 }
 
 function lastCriteria(search: ReturnType<typeof vi.fn>) {
-    return (search.mock.calls as unknown[][]).at(-1)?.[0] as {
-        page: number;
-        filters: unknown[];
-        sortings: unknown[];
-    };
+    return search.mock.calls.at(-1)?.[0] as InstanceType<
+        typeof Shopware.Data.Criteria
+    >;
 }
 
 describe('order mail archive tab', () => {
@@ -84,12 +83,16 @@ describe('order mail archive tab', () => {
         expect(criteria.page).toBe(1);
     });
 
-    it('lists the mails of the order', async () => {
-        const { wrapper } = await mountTab(createSearch(2));
+    /** @characterization */
+    it('lists the mails without loading or showing the current order again', async () => {
+        const { wrapper, search } = await mountTab(createSearch(2));
 
-        expect(
-            wrapper.findComponent({ name: 'sw-entity-listing' }).exists()
-        ).toBe(true);
+        const listing = wrapper.findComponent({ name: 'sw-entity-listing' });
+        const columns = listing.props('columns') as { property: string }[];
+        expect(columns.map(({ property }) => property)).not.toContain('order');
+        expect(lastCriteria(search).parse().associations).toEqual({
+            flow: expect.any(Object),
+        });
         expect(wrapper.text()).not.toContain(snippets.empty);
     });
 

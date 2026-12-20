@@ -36,6 +36,11 @@ Component.extend(
                 return [Criteria.multi('OR', customerFilters)];
             },
 
+            // Loading the order without the privilege to read orders fails the whole search.
+            showOrders() {
+                return this.acl.can('order:read');
+            },
+
             fullArchiveRoute() {
                 return {
                     name: 'frosh.mail.archive.list',
