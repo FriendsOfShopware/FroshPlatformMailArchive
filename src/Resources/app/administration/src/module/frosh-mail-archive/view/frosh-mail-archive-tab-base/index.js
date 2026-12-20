@@ -49,8 +49,18 @@ Component.register('frosh-mail-archive-tab-base', {
             return this.acl.can('frosh_mail_archive:resend');
         },
 
+        // Only the customer tab lists mails from different orders.
+        showOrders() {
+            return false;
+        },
+
+        // Loading the flow without the privilege to read flows fails the whole search.
+        showFlows() {
+            return this.acl.can('flow:read');
+        },
+
         columns() {
-            return [
+            const columns = [
                 {
                     property: 'createdAt',
                     dataIndex: 'createdAt',
@@ -72,14 +82,31 @@ Component.register('frosh-mail-archive-tab-base', {
                     sortable: false,
                     label: 'frosh-mail-archive.list.columns.transportState',
                 },
-                {
+            ];
+
+            if (this.showOrders) {
+                columns.push({
+                    property: 'order',
+                    dataIndex: 'order',
+                    sortable: false,
+                    label: 'frosh-mail-archive.detail.metadata.order',
+                    routerLink: this.acl.can('order.viewer')
+                        ? 'sw.order.detail'
+                        : null,
+                });
+            }
+
+            if (this.showFlows) {
+                columns.push({
                     property: 'flow',
                     dataIndex: 'flow',
                     sortable: false,
                     label: 'frosh-mail-archive.list.columns.flow',
                     routerLink: 'sw.flow.detail',
-                },
-            ];
+                });
+            }
+
+            return columns;
         },
 
         mailCriteria() {
@@ -87,7 +114,15 @@ Component.register('frosh-mail-archive-tab-base', {
 
             this.mailFilters.forEach((filter) => criteria.addFilter(filter));
             criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
-            criteria.addAssociation('flow');
+
+            if (this.showOrders) {
+                criteria.addAssociation('order');
+                criteria.addAssociation('sourceMail.order');
+            }
+
+            if (this.showFlows) {
+                criteria.addAssociation('flow');
+            }
 
             return criteria;
         },
@@ -165,6 +200,11 @@ Component.register('frosh-mail-archive-tab-base', {
             }
 
             await this.loadMails();
+        },
+
+        // A resent mail is archived without an order; the mail it was resent from has it.
+        mailOrder(item) {
+            return item.order ?? item.sourceMail?.order ?? null;
         },
     },
 });
