@@ -63,11 +63,12 @@
 
             <template #column-order="{ item, column }">
                 <router-link
-                    v-if="mailOrder(item)"
+                    v-if="column.routerLink && mailOrder(item)"
                     :to="{ name: column.routerLink, params: { id: mailOrder(item).id } }"
                 >
                     {{ mailOrder(item).orderNumber }}
                 </router-link>
+                <template v-else>{{ mailOrder(item)?.orderNumber }}</template>
             </template>
 
             <template #column-flow="{ item, column }">

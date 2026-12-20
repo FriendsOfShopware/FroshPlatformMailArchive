@@ -222,6 +222,7 @@ describe('customer mail archive tab', () => {
 
     /** @characterization */
     it('links each order number and falls back to the original order for resends', async () => {
+        setAclRoles(['frosh_mail_archive:read', 'order:read', 'order.viewer']);
         const [sent, resent, unrelated] = await renderColumn('order', [
             { id: 'sent', order: { id: 'first', orderNumber: '10001' } },
             {
@@ -250,6 +251,33 @@ describe('customer mail archive tab', () => {
         expect(unrelated.findComponent({ name: 'router-link' }).exists()).toBe(
             false
         );
+    });
+
+    /**
+     * The customer viewer role includes order:read, but the detail route requires order.viewer.
+     * @regression
+     * @see https://github.com/FriendsOfShopware/FroshPlatformMailArchive/pull/188
+     * @seeException This regression is specific to the plugin's customer tab.
+     */
+    it('shows order numbers as text when the order detail is inaccessible', async () => {
+        setAclRoles([
+            'frosh_mail_archive:read',
+            'customer.viewer',
+            'order:read',
+        ]);
+        const order = { id: 'first', orderNumber: '10001' };
+        const cells = await renderColumn('order', [
+            { id: 'sent', order },
+            { id: 'resent', order: null, sourceMail: { order } },
+        ]);
+
+        expect(cells).toHaveLength(2);
+        for (const cell of cells) {
+            expect(cell.text()).toBe('10001');
+            expect(cell.findComponent({ name: 'router-link' }).exists()).toBe(
+                false
+            );
+        }
     });
 
     it('links the flow that sent a mail and leaves the cell empty for mails without one', async () => {

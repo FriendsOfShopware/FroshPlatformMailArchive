@@ -84,7 +84,9 @@ Component.register('frosh-mail-archive-tab-base', {
                     dataIndex: 'order',
                     sortable: false,
                     label: 'frosh-mail-archive.detail.metadata.order',
-                    routerLink: 'sw.order.detail',
+                    routerLink: this.acl.can('order.viewer')
+                        ? 'sw.order.detail'
+                        : null,
                 });
             }
 
