@@ -43,7 +43,7 @@ Component.register('frosh-mail-archive-tab-base', {
         },
 
         emptyStateTitle() {
-            return this.$tc('frosh-mail-archive.relatedMails.empty');
+            return this.$t('frosh-mail-archive.relatedMails.empty');
         },
 
         mailArchiveRepository() {

@@ -42,9 +42,7 @@ Component.extend(
             },
 
             emptyStateTitle() {
-                return this.$tc(
-                    'frosh-mail-archive.relatedMails.emptyCustomer'
-                );
+                return this.$t('frosh-mail-archive.relatedMails.emptyCustomer');
             },
 
             fullArchiveRoute() {
