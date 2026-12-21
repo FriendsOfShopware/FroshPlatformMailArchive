@@ -42,7 +42,7 @@ Component.extend(
             },
 
             emptyStateTitle() {
-                return this.$tc(
+                return this.$t(
                     'frosh-mail-archive.relatedMails.emptyCustomer'
                 );
             },

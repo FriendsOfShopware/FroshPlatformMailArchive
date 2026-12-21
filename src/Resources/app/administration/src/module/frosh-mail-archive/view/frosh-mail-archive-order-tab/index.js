@@ -24,7 +24,7 @@ Component.extend(
             },
 
             emptyStateTitle() {
-                return this.$tc('frosh-mail-archive.relatedMails.emptyOrder');
+                return this.$t('frosh-mail-archive.relatedMails.emptyOrder');
             },
 
             // A resent mail is archived without an order and points to the mail it was resent from.
