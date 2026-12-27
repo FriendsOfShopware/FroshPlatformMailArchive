@@ -6,6 +6,7 @@ namespace Frosh\MailArchive\Services;
 
 use Frosh\MailArchive\Content\MailArchive\MailArchiveEntity;
 use Frosh\MailArchive\Content\MailArchive\MailArchiveException;
+use Psr\Log\LoggerInterface;
 use Shopware\Core\Checkout\Customer\CustomerCollection;
 use Shopware\Core\Content\Mail\Service\AbstractMailSender;
 use Shopware\Core\Framework\Api\Context\SystemSource;
@@ -49,6 +50,7 @@ class MailSender extends AbstractMailSender
         private readonly EntityRepository $froshMailArchiveRepository,
         private readonly EntityRepository $customerRepository,
         private readonly EmlFileManager $emlFileManager,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -59,10 +61,15 @@ class MailSender extends AbstractMailSender
         $email->getHeaders()->remove(self::LEGACY_FROSH_MESSAGE_ID_HEADER);
         $email->getHeaders()->addHeader(self::FROSH_MESSAGE_ID_HEADER, $id);
 
-        $metadata = $this->getMailMetadata($email);
+        try {
+            $metadata = $this->getMailMetadata($email);
 
-        // save the mail first, to make sure it exists in the database when we want to update its state
-        $this->saveMail($id, $email, $metadata);
+            // save the mail first, to make sure it exists in the database when we want to update its state
+            $this->saveMail($id, $email, $metadata);
+        } catch (\Throwable $exception) {
+            $this->logger->error('Could not save mail archive {archiveId}.', ['archiveId' => $id, 'exception' => $exception]);
+        }
+
         $this->mailSender->send($email, $envelope); // @phpstan-ignore-line
     }
 
@@ -76,7 +83,12 @@ class MailSender extends AbstractMailSender
      */
     private function saveMail(string $id, Email $message, array $metadata): void
     {
-        $emlPath = $this->emlFileManager->writeFile($id, $message->toString());
+        try {
+            $emlPath = $this->emlFileManager->writeFile($id, $message->toString());
+        } catch (\Throwable $exception) {
+            $this->logger->error('Could not write mail archive file {archiveId}.', ['archiveId' => $id, 'exception' => $exception]);
+            $emlPath = null;
+        }
 
         $context = new Context(new SystemSource());
         $this->froshMailArchiveRepository->create([

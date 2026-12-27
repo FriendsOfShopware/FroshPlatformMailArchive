@@ -62,21 +62,30 @@ readonly class MailTransportSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $context = new Context(new SystemSource());
-        $archiveId = $this->getArchiveIdByMessage($message);
+        try {
+            $context = new Context(new SystemSource());
+            $archiveId = $this->getArchiveIdByMessage($message);
 
-        if (!$archiveId || !$this->isArchiveVisible($archiveId, $newState)) {
-            return;
+            if (!$archiveId || !$this->isArchiveVisible($archiveId, $newState)) {
+                return;
+            }
+
+            $emlPath = $this->emlFileManager->writeFile($archiveId, $message->toString());
+
+            $attachments = $this->getAttachments($message, $archiveId);
+            $this->froshMailArchiveRepository->update([[
+                'id' => $archiveId,
+                'transportState' => $newState,
+                'attachments' => $attachments,
+                'emlPath' => $emlPath,
+            ]], $context);
+        } catch (\Throwable $exception) {
+            $this->logger->error('Could not update mail archive transport state {transportState}.', [
+                'archiveId' => $archiveId ?? null,
+                'transportState' => $newState,
+                'exception' => $exception,
+            ]);
         }
-
-        $this->emlFileManager->writeFile($archiveId, $message->toString());
-
-        $attachments = $this->getAttachments($message, $archiveId);
-        $this->froshMailArchiveRepository->update([[
-            'id' => $archiveId,
-            'transportState' => $newState,
-            'attachments' => $attachments,
-        ]], $context);
     }
 
     /**

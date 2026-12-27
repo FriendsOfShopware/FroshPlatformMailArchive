@@ -64,11 +64,12 @@ class MailTransportSubscriberTest extends TestCase
             ['id' => Uuid::fromHexToBytes(self::ARCHIVE_ID)],
         )->willReturn(1);
 
-        $this->emlFileManager->expects(static::once())->method('writeFile');
+        $this->emlFileManager->expects(static::once())->method('writeFile')->willReturn('mails/recovered.eml.gz');
         $this->repository->expects(static::once())->method('update')->with(static::callback(
             static fn (array $payload): bool => \is_array($payload[0] ?? null)
                 && ($payload[0]['id'] ?? null) === self::ARCHIVE_ID
-                && ($payload[0]['transportState'] ?? null) === $transportState,
+                && ($payload[0]['transportState'] ?? null) === $transportState
+                && ($payload[0]['emlPath'] ?? null) === 'mails/recovered.eml.gz',
         ));
         $this->logger->expects(static::never())->method('warning');
 
@@ -105,6 +106,32 @@ class MailTransportSubscriberTest extends TestCase
         $this->dispatch(MailSender::TRANSPORT_STATE_SENT, $this->archivedEmail());
     }
 
+    #[DataProvider('transportFailures')]
+    public function testLogsArchiveFailuresWithoutThrowing(string $transportState, string $failure): void
+    {
+        $exception = new \RuntimeException('Archive unavailable');
+        if ($failure === 'visibility') {
+            $this->connection->method('fetchOne')->willThrowException($exception);
+        } else {
+            $this->connection->method('fetchOne')->willReturn(1);
+        }
+
+        if ($failure === 'write') {
+            $this->emlFileManager->method('writeFile')->willThrowException($exception);
+            $this->repository->expects(static::never())->method('update');
+        } elseif ($failure === 'update') {
+            $this->repository->method('update')->willThrowException($exception);
+        }
+
+        $this->logger->expects(static::once())->method('error')->with(
+            static::stringContains('transport state'),
+            static::callback(static fn (array $context): bool => $context['exception'] === $exception
+                && $context['transportState'] === $transportState),
+        );
+
+        $this->dispatch($transportState, $this->archivedEmail());
+    }
+
     public function testReadsLegacyArchiveHeader(): void
     {
         $email = $this->email();
@@ -131,6 +158,18 @@ class MailTransportSubscriberTest extends TestCase
     {
         yield 'sent' => [MailSender::TRANSPORT_STATE_SENT];
         yield 'failed' => [MailSender::TRANSPORT_STATE_FAILED];
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function transportFailures(): iterable
+    {
+        foreach (self::transportStates() as $name => [$state]) {
+            foreach (['visibility', 'write', 'update'] as $failure) {
+                yield $name . ' ' . $failure => [$state, $failure];
+            }
+        }
     }
 
     private function dispatch(string $transportState, Email $email): void
