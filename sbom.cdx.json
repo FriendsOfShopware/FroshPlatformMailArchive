@@ -1,0 +1,82 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:48134ecb-f728-4054-8ea0-07d46c68e607",
+  "version": 1,
+  "dependencies": [
+    {
+      "ref": "app:frosh/mail-platform-archive@3.11.0",
+      "dependsOn": [
+        "pkg:composer/shopware/core",
+        "pkg:composer/zbateson/mail-mime-parser"
+      ]
+    }
+  ],
+  "metadata": {
+    "timestamp": "2026-12-28T10:19:04Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "group": "shopware",
+          "name": "shopware-cli",
+          "version": "0.23.0"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "app:frosh/mail-platform-archive@3.11.0",
+      "group": "frosh",
+      "name": "mail-platform-archive",
+      "version": "3.11.0",
+      "description": "Mail Archive",
+      "purl": "pkg:composer/frosh/mail-platform-archive@3.11.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    "manufacturer": {
+      "name": "FriendsOfShopware",
+      "url": [
+        "https://friendsofshopware.de",
+        "https://github.com/FriendsOfShopware/FroshPlatformMailArchive"
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/shopware/core",
+      "group": "shopware",
+      "name": "core",
+      "purl": "pkg:composer/shopware/core",
+      "isExternal": true,
+      "properties": [
+        {
+          "name": "shopware-cli:composer:constraint",
+          "value": "~6.6.0 || ~6.7.0"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:composer/zbateson/mail-mime-parser",
+      "group": "zbateson",
+      "name": "mail-mime-parser",
+      "purl": "pkg:composer/zbateson/mail-mime-parser",
+      "versionRange": "vers:composer/>=3.0.6|<4.0.0",
+      "isExternal": true,
+      "properties": [
+        {
+          "name": "shopware-cli:composer:constraint",
+          "value": "^3.0.6"
+        }
+      ]
+    }
+  ]
+}
